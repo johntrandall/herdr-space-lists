@@ -15,6 +15,7 @@ import { spaces, machines, panes, run, openOverlay, exec, hc, theme, shared, set
 import { pins, folders, assignments, folded, hidden, hideUnlisted, toggleFolded, togglePin, assign, isPinned, prune, moveToSection, loadLists, watchLists, placeFolder } from "./store.js";
 import { Menu, Prompt } from "./menu.js";
 import { checkForUpdate, installVersion, openLink, skipVersion, stopChecking } from "./update.js";
+import { liveDrag, moveTab } from "./tabdrop.js";
 
 const ICON = (name) => `mods/space-groups/icons/${name}.svg`;
 
@@ -117,6 +118,7 @@ class Spaces {
     this.pressed = null;
     this.over = null;
     this.pressedHead = null; // a list header being dragged to reorder the lists
+    this.tabOver = null; // the row (space id) or header ("head:<key>") a tab from the tab bar is over
     this.scroll = ScrollHandle.new(); // the list's position: the active space is brought into view through it
     this.activeAt = -1; // the active space's place among the list's children (headers and rows), -1 when not drawn
     this.machines = [];
@@ -400,9 +402,12 @@ class Spaces {
     const target = this.pressed !== null && this.overHead === key;
     // Dragging a list header onto another list's header moves it there (a plain click still folds).
     const listTarget = isFolder && this.pressedHead !== null && this.pressedHead !== key && this.overHead === key;
+    // A tab dragged from the tab bar: dropping it here makes it a new space in this list (or pinned).
+    const tabTarget = liveDrag(shared("tab-drag")) !== null && this.tabOver === `head:${key}`;
     const head = h_flex().id(`sg-head-${key}`).h(26).flex_none().gap(7).items_center().rounded(6)
       .text_size(11).text_color(target ? t.foreground : t.dim).cursor_pointer()
-      .when(target, (el) => el.bg(t.selected))
+      .when(target || tabTarget, (el) => el.bg(t.selected))
+      .when(tabTarget, (el) => el.border_1().border_color(t.accent))
       .when(listTarget, (el) => el.border_t(2).border_color(t.accent))
       .when(this.pressedHead === key && this.overHead !== key, (el) => el.opacity(0.5))
       .when(!target, (el) => el.hover((s) => s.bg(t.hover)))
@@ -413,6 +418,7 @@ class Spaces {
         cx.notify();
       })
       .on_mouse_move((_e, cx) => {
+        if (liveDrag(shared("tab-drag")) && this.tabOver !== `head:${key}`) { this.tabOver = `head:${key}`; cx.notify(); }
         if ((this.pressed !== null || this.pressedHead !== null) && this.overHead !== key) {
           this.overHead = key;
           this.over = null;
@@ -420,6 +426,15 @@ class Spaces {
         }
       })
       .on_mouse_up("left", (_e, cx) => {
+        const tab = liveDrag(shared("tab-drag"));
+        if (tab) {
+          setShared("tab-drag", null);
+          this.tabOver = null;
+          this.pressed = null; this.pressedHead = null; this.over = null; this.overHead = null;
+          cx.spawn(async () => moveTab(tab, isFolder ? { list: key } : { pin: true }));
+          cx.notify();
+          return;
+        }
         const dragged = this.pressed;
         const draggedHead = this.pressedHead;
         this.pressed = null;
@@ -661,6 +676,7 @@ class Spaces {
       .rounded(8)
       .when(on, (el) => el.bg(t.selected))
       .when(!on, (el) => el.hover((s) => s.bg(t.hover)))
+      .when(liveDrag(shared("tab-drag")) !== null && this.tabOver === w.id, (el) => el.border_1().border_color(t.accent).bg(t.selected))
       .when(this.pressed === w.id && this.over !== w.id, (el) => el.opacity(0.5))
       .when(this.pressed !== null && this.over === w.id && this.pressed !== w.id, (el) => el.child(
         div().absolute().left(0).right(0).h(2).bg(t.accent)
@@ -672,6 +688,7 @@ class Spaces {
         this.over = w.id;
       })
       .on_mouse_move((_e, cx) => {
+        if (liveDrag(shared("tab-drag")) && this.tabOver !== w.id) { this.tabOver = w.id; cx.notify(); }
         const source = spaces().find(s => s.id === this.pressed);
         const over = source && (source.machine ?? null) === (w.machine ?? null) ? w.id : null;
         if (this.pressed !== null && (this.over !== over || this.overHead)) {
@@ -681,6 +698,16 @@ class Spaces {
         }
       })
       .on_mouse_up("left", (_e, cx) => {
+        const tab = liveDrag(shared("tab-drag"));
+        if (tab) {
+          // A tab from the tab bar dropped on this space: it moves here (the window stays where it is).
+          setShared("tab-drag", null);
+          this.tabOver = null;
+          this.pressed = null; this.over = null;
+          cx.spawn(async () => moveTab(tab, { space: w.id }));
+          cx.notify();
+          return;
+        }
         const from = this.pressed;
         const over = this.over;
         this.pressed = null;
@@ -761,7 +788,7 @@ class Spaces {
       .child(v_flex().flex_1().min_h(0).px(collapsed ? 0 : 8).pb(14).overflow_y_scrollbar().mode("always").track_scroll(this.scroll)
         // A block above (another mod's) growing, or the window resizing, shrinks this list and can push the active space out.
         .on_size_change((_size, cx) => { if (this.activeAt >= 0) { this.scroll.scroll_to_item(this.activeAt); cx.notify(); } })
-        .on_mouse_up("left", (_e, cx) => { this.pressed = null; this.pressedHead = null; this.overHead = null; cx.notify(); })
+        .on_mouse_up("left", (_e, cx) => { this.pressed = null; this.pressedHead = null; this.overHead = null; this.tabOver = null; cx.notify(); })
         // Right-click on empty space in the list: New list, New space
         .on_mouse_down("right", () => openOverlay({ mod: "space-groups", kind: "popup", width: 240, height: 320, props: { role: "menu", kind: "empty" } }))
         .children(list));
