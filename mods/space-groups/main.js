@@ -523,6 +523,18 @@ class Spaces {
       .child(svg(ICON(`chevron-${shut ? "right" : "down"}`)).size(11).flex_none());
   }
 
+  legend(t) {
+    const sl = () => div().text_color(t.dim).opacity(0.45).child("/");
+    const group = (id, top, caption) => v_flex().id(id).flex_none().items_end()
+      .child(h_flex().children(top))
+      .child(div().text_size(9).text_color(t.dim).opacity(0.7).child(caption));
+    return h_flex().id("sg-legend").flex_none().justify_end().gap(7).pr(34).pb(3).text_size(10)
+      .tooltip("List headers: live spaces / all spaces (live = an agent working, blocked or done), then terminals: live agents (working, blocked, done or idle) / parked Claude stubs / other programs / all terminals, shells included")
+      .child(group("sg-legend-spaces", [div().text_color(t.accent).child("live"), sl(), div().text_color(t.dim).child("∑")], "spaces"))
+      .child(group("sg-legend-terms", [div().text_color(t.accent).child("live"), sl(), div().text_color(t.muted).child("parked"), sl(),
+        div().text_color(t.dim).child("other"), sl(), div().text_color(t.dim).child("∑")], "terminals"));
+  }
+
   // Pinned first, then each folder, then the spaces in no folder (Herdr's own list).
   grouped(t, collapsed) {
     const all = this.ordered();
@@ -860,22 +872,15 @@ class Spaces {
       .child(h_flex().h(31).pl(16).pr(10).items_center().justify_between().text_size(11.5).text_color(t.dim)
         .when(collapsed, el => el.pl(0).pr(0).justify_center())
         .when(!collapsed, el => el.child(div().flex_1().child("Spaces")))
-        // Legend for the terminal counts on each list header (design F6).
-        .when(!collapsed, el => el.child(h_flex().id("sg-legend").flex_none().mr(4).text_size(10)
-          .tooltip("Each list header: live/total spaces, then its terminals: live agents (working, blocked, done or idle) / parked Claude stubs / other programs / all terminals, shells included")
-          .child(div().text_color(t.accent).child("live"))
-          .child(div().text_color(t.dim).opacity(0.45).child("/"))
-          .child(div().text_color(t.muted).child("parked"))
-          .child(div().text_color(t.dim).opacity(0.45).child("/"))
-          .child(div().text_color(t.dim).child("other"))
-          .child(div().text_color(t.dim).opacity(0.45).child("/"))
-          .child(div().text_color(t.dim).child("∑"))))
         .when(!collapsed, el => el.child(div().id("sg-folder-new").size(26).flex_none().flex().items_center().justify_center().rounded(6)
           .tooltip("New list").hover(s => s.bg(t.hover).text_color(t.foreground))
           .on_click(() => openOverlay({ mod: "space-groups", kind: "dialog", width: 380, props: { role: "prompt", action: "new-folder" } }))
           .child(svg(ICON("folder-plus")).size(14))))
         .child(div().id("space-new").size(26).flex_none().flex().items_center().justify_center().rounded(6).hover(s => s.bg(t.hover).text_color(t.foreground))
           .on_click(() => run("space.new")).child(svg("mods/space-groups/icons/plus.svg").size(14))))
+      // Legend for the list-header counts (design F6), right-aligned over their columns:
+      // spaces live/∑, then terminals live/parked/other/∑, each with a caption under it.
+      .when(!collapsed, el => el.child(this.legend(t)))
       // The rail has no room for it: it shows when the sidebar is wide again.
       .when(!collapsed && Boolean(this.update), el => el.child(this.updateBanner(t)))
       .child(v_flex().flex_1().min_h(0).px(collapsed ? 0 : 8).pb(14).overflow_y_scrollbar().mode("always").track_scroll(this.scroll)
