@@ -25,7 +25,7 @@
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, ScrollHandle } from "gpui-base";
 import { spaces, machines, panes, run, openOverlay, exec, hc, theme, shared, setShared, watchFolder, window, layout, props, checking, notify } from "herdr";
-import { pins, folders, assignments, folded, hidden, hideUnlisted, toggleFolded, togglePin, assign, isPinned, prune, moveToSection, loadLists, watchLists, placeFolder } from "./store.js";
+import { pins, folders, topFolders, childrenOf, assignments, folded, hidden, hideUnlisted, toggleFolded, togglePin, assign, isPinned, prune, moveToSection, loadLists, watchLists, placeFolder } from "./store.js";
 import { Menu, Prompt } from "./menu.js";
 import { checkForUpdate, installVersion, openLink, skipVersion, stopChecking } from "./update.js";
 import { liveDrag, moveTab } from "./tabdrop.js";
@@ -417,14 +417,16 @@ class Spaces {
   }
 
   folderMenu(id) {
-    openOverlay({ mod: "space-groups", kind: "popup", width: 220, height: 320, props: { role: "menu", kind: "folder", id } });
+    openOverlay({ mod: "space-groups", kind: "popup", width: 240, height: 420, props: { role: "menu", kind: "folder", id } });
   }
 
   // A section's header: Pinned, or a folder. Click folds it; drop a dragged space on it
   // to pin it or put it in the folder; right-click a folder for Rename and Delete.
   // `live`: spaces in it whose agents are working, waiting on the person (blocked) or finished
   // unseen (done). Idle agents, parked Claude stubs and plain shells report idle or no status.
-  sectionHead(key, title, icon, count, live, tabs, t, collapsed) {
+  // `depth` 1 is a sub-list: its header is indented under its parent's. A parent's counts
+  // include its sub-lists' spaces.
+  sectionHead(key, title, icon, count, live, tabs, t, collapsed, depth = 0) {
     const isFolder = key !== "pinned";
     const shut = folded().has(key);
     const target = this.pressed !== null && this.overHead === key;
@@ -483,6 +485,7 @@ class Spaces {
         .child(svg(ICON(icon)).size(13).flex_none().text_color(shut ? t.dim : t.muted)));
     }
     return head.px(8)
+      .when(depth > 0, (el) => el.ml(14))
       .child(svg(ICON(icon)).size(13).flex_none())
       .child(div().flex_1().min_w(0).truncate().child(title))
       .child(h_flex().id(`sg-tabs-${key}`).flex_none().gap(5)
@@ -501,8 +504,7 @@ class Spaces {
     const byId = new Map(all.map((r) => [r.w.id, r]));
     const pinIds = pins().filter((id) => byId.has(id));
     const pinned = new Set(pinIds);
-    const fs = folders();
-    const folderIds = new Set(fs.map((f) => f.id));
+    const folderIds = new Set(folders().map((f) => f.id));
     const a = assignments();
     const inFolder = (r) => !pinned.has(r.w.id) && folderIds.has(a[r.w.id]);
     // With hide-unlisted on, spaces in no list leave the sidebar, except the active one.
@@ -512,20 +514,39 @@ class Spaces {
     let activePre = -1;
     // A folded section still shows its active space (switched to from Agents, the
     // picker or a key), so the space you are in is always in view.
-    const section = (key, title, icon, rows) => {
-      const live = rows.filter((r) => LIVE.has(r.w.status)).length;
-      pre.push(this.sectionHead(key, title, icon, rows.length, live, tabCounts(rows), t, collapsed));
-      for (const r of shut.has(key) ? rows.filter((r) => r.w.active) : rows) {
+    const head = (key, title, icon, counted, depth) => {
+      const live = counted.filter((r) => LIVE.has(r.w.status)).length;
+      pre.push(this.sectionHead(key, title, icon, counted.length, live, tabCounts(counted), t, collapsed, depth));
+    };
+    const body = (key, rows, open, indent) => {
+      for (const r of open ? rows : rows.filter((r) => r.w.active)) {
         if (r.w.active) activePre = pre.length;
-        pre.push(collapsed ? this.compact(r, t) : this.row({ ...r, tree: null, section: key }, t, 14));
+        pre.push(collapsed ? this.compact(r, t) : this.row({ ...r, tree: null, section: key }, t, indent));
       }
     };
-    if (pinIds.length) section("pinned", "Pinned", "pin", pinIds.map((id) => byId.get(id)));
+    if (pinIds.length) {
+      const rows = pinIds.map((id) => byId.get(id));
+      head("pinned", "Pinned", "pin", rows, 0);
+      body("pinned", rows, !shut.has("pinned"), 14);
+    }
     const hid = hidden();
-    for (const f of fs) {
-      const rows = all.filter((r) => inFolder(r) && a[r.w.id] === f.id);
-      if (hid.has(f.id) && !rows.some((r) => r.w.active)) continue;
-      section(f.id, f.name, "folder", rows);
+    const rowsOf = (id) => all.filter((r) => inFolder(r) && a[r.w.id] === id);
+    // Each top-level list: its header, its own spaces, then its sub-lists (one level).
+    // A folded parent shows only the active space, wherever in it that is.
+    for (const f of topFolders()) {
+      const own = rowsOf(f.id);
+      const kids = childrenOf(f.id).map((k) => ({ k, rows: rowsOf(k.id) }));
+      const every = [...own, ...kids.flatMap((c) => c.rows)];
+      if (hid.has(f.id) && !every.some((r) => r.w.active)) continue;
+      head(f.id, f.name, "folder", every, 0);
+      const open = !shut.has(f.id);
+      body(f.id, own, open, 14);
+      for (const { k, rows } of kids) {
+        if (!open) { body(k.id, rows, false, 28); continue; }
+        if (hid.has(k.id) && !rows.some((r) => r.w.active)) continue;
+        head(k.id, k.name, "folder", rows, 1);
+        body(k.id, rows, !shut.has(k.id), 28);
+      }
     }
     const items = this.machineGroups(rest, t, collapsed);
     if (!pre.length) return items;
