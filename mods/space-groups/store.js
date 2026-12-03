@@ -3,12 +3,14 @@
 //   space-groups.folders  [{ id, name }]            folders, in the order they were made
 //   space-groups.assign   { spaceId: folderId }     the folder each space is in
 //   space-groups.folded   [folderId | "pinned"]     sections folded in the sidebar
+//   space-groups.hidden   [folderId]                lists hidden from the sidebar
 import { shared, setShared, spaces, panes, exec, window } from "herdr";
 
 const PINS = "space-groups.pins";
 const FOLDERS = "space-groups.folders";
 const ASSIGN = "space-groups.assign";
 const FOLDED = "space-groups.folded";
+const HIDDEN = "space-groups.hidden";
 
 const list = (key) => (Array.isArray(shared(key)) ? shared(key) : []);
 const map = (key) => {
@@ -20,6 +22,7 @@ export const pins = () => list(PINS).filter((id) => typeof id === "string");
 export const folders = () => list(FOLDERS).filter((f) => f && typeof f.id === "string" && typeof f.name === "string");
 export const assignments = () => map(ASSIGN);
 export const folded = () => new Set(list(FOLDED));
+export const hidden = () => new Set(list(HIDDEN).filter((id) => folders().some((f) => f.id === id)));
 
 export const isPinned = (id) => pins().includes(id);
 export const folderOf = (id) => {
@@ -52,6 +55,16 @@ export function toggleFolded(key) {
   setShared(FOLDED, [...f]);
 }
 
+// A hidden list and its spaces leave the sidebar (unless it holds the active space);
+// "Show hidden lists" in the empty-space menu brings them all back.
+export function hideFolder(id) {
+  setShared(HIDDEN, [...new Set([...hidden(), id])]);
+}
+
+export function showHidden() {
+  setShared(HIDDEN, []);
+}
+
 export function assign(spaceId, folderId) {
   const a = { ...assignments() };
   if (folderId) a[spaceId] = folderId;
@@ -79,6 +92,7 @@ export function deleteFolder(id) {
   setShared(FOLDERS, folders().filter((f) => f.id !== id));
   setShared(ASSIGN, Object.fromEntries(Object.entries(assignments()).filter(([, f]) => f !== id)));
   setShared(FOLDED, [...folded()].filter((k) => k !== id));
+  setShared(HIDDEN, list(HIDDEN).filter((k) => k !== id));
 }
 
 // Forget spaces that were closed, so pins and assignments don't pile up.

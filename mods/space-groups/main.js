@@ -12,7 +12,7 @@
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, ScrollHandle } from "gpui-base";
 import { spaces, machines, panes, run, openOverlay, exec, hc, theme, shared, setShared, watchFolder, window, layout, props, checking, notify } from "herdr";
-import { pins, folders, assignments, folded, toggleFolded, togglePin, assign, isPinned, prune, moveToSection } from "./store.js";
+import { pins, folders, assignments, folded, hidden, toggleFolded, togglePin, assign, isPinned, prune, moveToSection } from "./store.js";
 import { Menu, Prompt } from "./menu.js";
 import { checkForUpdate, installVersion, openLink, skipVersion, stopChecking } from "./update.js";
 
@@ -442,7 +442,12 @@ class Spaces {
       }
     };
     if (pinIds.length) section("pinned", "Pinned", "pin", pinIds.map((id) => byId.get(id)));
-    for (const f of fs) section(f.id, f.name, "folder", all.filter((r) => inFolder(r) && a[r.w.id] === f.id));
+    const hid = hidden();
+    for (const f of fs) {
+      const rows = all.filter((r) => inFolder(r) && a[r.w.id] === f.id);
+      if (hid.has(f.id) && !rows.some((r) => r.w.active)) continue;
+      section(f.id, f.name, "folder", rows);
+    }
     const items = this.machineGroups(rest, t, collapsed);
     if (!pre.length) return items;
     const rule = div().id("sg-rule").flex_none().mx(8).my(5).h(1).bg(t.border);

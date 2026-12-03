@@ -8,7 +8,7 @@ import { v_flex, h_flex, InputState, Input } from "gpui-base";
 import { run, props, closeOverlay, openOverlay, theme, spaces, exec, notify } from "herdr";
 import {
   folders, folderOf, isPinned, togglePin, assign, deleteFolder, newFolder, renameFolder,
-  placeOf, openInFileManager, fileManagerName,
+  placeOf, openInFileManager, fileManagerName, hidden, hideFolder, showHidden,
 } from "./store.js";
 
 const ICON = (name) => `mods/space-groups/icons/${name}.svg`;
@@ -83,6 +83,7 @@ function folderItems(id) {
   if (!f) return [];
   return [
     { label: "Rename list…", icon: "square-pen", act: () => prompt({ action: "rename-folder", id, value: f.name }) },
+    { label: "Hide list", icon: "minus", act: () => hideFolder(id) },
     { label: "Delete list", icon: "x", rule: true, act: () => deleteFolder(id) },
   ];
 }
@@ -108,6 +109,7 @@ export class Menu {
     if (p.kind === "empty") return [
       { label: "New list…", icon: "folder-plus", act: () => prompt({ action: "new-folder" }) },
       { label: "New space", icon: "plus", act: () => run("space.new") },
+      ...(hidden().size ? [{ label: `Show hidden lists (${hidden().size})`, icon: "plus", rule: true, act: () => showHidden() }] : []),
     ];
     return p.kind === "folder" ? folderItems(p.id) : spaceItems(p.id, this.git, this.page);
   }
