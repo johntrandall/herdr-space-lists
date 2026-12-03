@@ -189,6 +189,19 @@ export function moveFolder(id, step) {
   });
 }
 
+// Put list `id` where list `targetId` is (dragging a header onto another); shared by every window.
+export function placeFolder(id, targetId) {
+  if (id === targetId) return;
+  saveLists((x) => {
+    const fs = [...x.folders];
+    const from = fs.findIndex((f) => f.id === id), to = fs.findIndex((f) => f.id === targetId);
+    if (from < 0 || to < 0) return x;
+    const [moved] = fs.splice(from, 1);
+    fs.splice(to, 0, moved);
+    return { ...x, folders: fs };
+  });
+}
+
 // Its spaces go back to the main list; the spaces themselves stay open.
 export function deleteFolder(id) {
   saveLists((x) => ({

@@ -12,7 +12,7 @@
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, ScrollHandle } from "gpui-base";
 import { spaces, machines, panes, run, openOverlay, exec, hc, theme, shared, setShared, watchFolder, window, layout, props, checking, notify } from "herdr";
-import { pins, folders, assignments, folded, hidden, hideUnlisted, toggleFolded, togglePin, assign, isPinned, prune, moveToSection, loadLists, watchLists } from "./store.js";
+import { pins, folders, assignments, folded, hidden, hideUnlisted, toggleFolded, togglePin, assign, isPinned, prune, moveToSection, loadLists, watchLists, placeFolder } from "./store.js";
 import { Menu, Prompt } from "./menu.js";
 import { checkForUpdate, installVersion, openLink, skipVersion, stopChecking } from "./update.js";
 
@@ -116,6 +116,7 @@ class Spaces {
     this.born = {};
     this.pressed = null;
     this.over = null;
+    this.pressedHead = null; // a list header being dragged to reorder the lists
     this.scroll = ScrollHandle.new(); // the list's position: the active space is brought into view through it
     this.activeAt = -1; // the active space's place among the list's children (headers and rows), -1 when not drawn
     this.machines = [];
@@ -397,12 +398,22 @@ class Spaces {
     const isFolder = key !== "pinned";
     const shut = folded().has(key);
     const target = this.pressed !== null && this.overHead === key;
+    // Dragging a list header onto another list's header moves it there (a plain click still folds).
+    const listTarget = isFolder && this.pressedHead !== null && this.pressedHead !== key && this.overHead === key;
     const head = h_flex().id(`sg-head-${key}`).h(26).flex_none().gap(7).items_center().rounded(6)
       .text_size(11).text_color(target ? t.foreground : t.dim).cursor_pointer()
       .when(target, (el) => el.bg(t.selected))
+      .when(listTarget, (el) => el.border_t(2).border_color(t.accent))
+      .when(this.pressedHead === key && this.overHead !== key, (el) => el.opacity(0.5))
       .when(!target, (el) => el.hover((s) => s.bg(t.hover)))
+      .on_mouse_down("left", (_e, cx) => {
+        if (!isFolder) return;
+        this.pressedHead = key;
+        this.overHead = key;
+        cx.notify();
+      })
       .on_mouse_move((_e, cx) => {
-        if (this.pressed !== null && this.overHead !== key) {
+        if ((this.pressed !== null || this.pressedHead !== null) && this.overHead !== key) {
           this.overHead = key;
           this.over = null;
           cx.notify();
@@ -410,10 +421,14 @@ class Spaces {
       })
       .on_mouse_up("left", (_e, cx) => {
         const dragged = this.pressed;
+        const draggedHead = this.pressedHead;
         this.pressed = null;
+        this.pressedHead = null;
         this.over = null;
         this.overHead = null;
-        if (dragged !== null) {
+        if (draggedHead !== null && draggedHead !== key) {
+          if (isFolder) placeFolder(draggedHead, key);
+        } else if (dragged !== null) {
           if (!isFolder) { if (!isPinned(dragged)) togglePin(dragged); }
           else { assign(dragged, key); if (isPinned(dragged)) togglePin(dragged); }
         } else toggleFolded(key);
@@ -746,7 +761,7 @@ class Spaces {
       .child(v_flex().flex_1().min_h(0).px(collapsed ? 0 : 8).pb(14).overflow_y_scrollbar().mode("always").track_scroll(this.scroll)
         // A block above (another mod's) growing, or the window resizing, shrinks this list and can push the active space out.
         .on_size_change((_size, cx) => { if (this.activeAt >= 0) { this.scroll.scroll_to_item(this.activeAt); cx.notify(); } })
-        .on_mouse_up("left", (_e, cx) => { this.pressed = null; cx.notify(); })
+        .on_mouse_up("left", (_e, cx) => { this.pressed = null; this.pressedHead = null; this.overHead = null; cx.notify(); })
         // Right-click on empty space in the list: New list, New space
         .on_mouse_down("right", () => openOverlay({ mod: "space-groups", kind: "popup", width: 200, height: 120, props: { role: "menu", kind: "empty" } }))
         .children(list));
