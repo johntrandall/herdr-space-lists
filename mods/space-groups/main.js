@@ -522,7 +522,7 @@ class Spaces {
         .child(svg(ICON(lit ? `${icon}-filled` : icon)).size(13).flex_none().text_color(lit ?? (shut ? t.dim : t.muted))));
     }
     // Spaces live/total | terminals live/parked/other/total. A zero is faded in place.
-    const n = (v, color) => div().text_color(color).when(!v, (el) => el.opacity(0.45)).child(String(v));
+    const n = (v, color) => div().text_color(v ? color : t.dim).when(!v, (el) => el.opacity(0.45)).child(String(v));
     const slash = () => div().text_color(t.dim).opacity(0.45).child("/");
     const has = tabs.total > 0;
     return head.px(8)
@@ -854,7 +854,7 @@ class Spaces {
       .when(Boolean(tree), el => el.pl(22).child(svg("mods/space-groups/icons/branch.svg").size(13).flex_none().text_color(t.dim)))
       .when(!tree, el => el.child(h_flex().size(18).flex_none().rounded(5).bg(fill).items_center().justify_center().text_size(10.5).font_bold().text_color("#ffffff").child(spaceAvatar(w.name))));
     const c = terminalCounts([{ w }], this.byTab ?? new Map());
-    const n = (v, color) => div().text_color(color).when(!v, (el) => el.opacity(0.45)).child(String(v));
+    const n = (v, color) => div().text_color(v ? color : t.dim).when(!v, (el) => el.opacity(0.45)).child(String(v));
     const slash = () => div().text_color(t.dim).opacity(0.45).child("/");
     const counts = (size) => h_flex().id(`sg-row-terms-${w.id}`).flex_none().w(TERMS_W).justify_end().text_size(size)
       .tooltip(c.total ? `Terminals: ${c.live} live agents, ${c.parked} parked, ${c.other} other programs, ${c.total - c.live - c.parked - c.other} shells (${c.total} in all)` : "No terminals")
