@@ -389,7 +389,7 @@ class Spaces {
   }
 
   folderMenu(id) {
-    openOverlay({ mod: "space-groups", kind: "popup", width: 200, height: 120, props: { role: "menu", kind: "folder", id } });
+    openOverlay({ mod: "space-groups", kind: "popup", width: 220, height: 320, props: { role: "menu", kind: "folder", id } });
   }
 
   // A section's header: Pinned, or a folder. Click folds it; drop a dragged space on it
@@ -763,7 +763,7 @@ class Spaces {
         .on_size_change((_size, cx) => { if (this.activeAt >= 0) { this.scroll.scroll_to_item(this.activeAt); cx.notify(); } })
         .on_mouse_up("left", (_e, cx) => { this.pressed = null; this.pressedHead = null; this.overHead = null; cx.notify(); })
         // Right-click on empty space in the list: New list, New space
-        .on_mouse_down("right", () => openOverlay({ mod: "space-groups", kind: "popup", width: 200, height: 120, props: { role: "menu", kind: "empty" } }))
+        .on_mouse_down("right", () => openOverlay({ mod: "space-groups", kind: "popup", width: 240, height: 320, props: { role: "menu", kind: "empty" } }))
         .children(list));
   }
 }
