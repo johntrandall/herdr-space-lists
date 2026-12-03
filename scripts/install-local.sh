@@ -24,6 +24,13 @@ fi
 mkdir -p "$dst"
 rsync -a --delete "$src" "$dst/"
 herdr-app check "$dst" 2>&1 | grep -v -E '^\s*WARN' | tail -2
+# John's copy of Herdr's stock sidebar sheet (agents grouped by list), installed the same way.
+if [[ -d "$repo/mods/sheet-side-lists" ]]; then
+  dst2="$HOME/.config/herdr-app/mods/sheet-side-lists"
+  mkdir -p "$dst2"
+  rsync -a --delete --exclude gpui-kit.d.ts --exclude jsconfig.json "$repo/mods/sheet-side-lists/" "$dst2/"
+  herdr-app check "$dst2" 2>&1 | grep -v -E '^\s*WARN' | tail -2
+fi
 # Let every window finish the hot reload the copy just started before switching layouts: a
 # layout switch that lands mid-render leaves "This view could not be rendered: interrupted" on
 # screen until the next change (seen 2026-12-03; renders themselves take 11-17 ms).
