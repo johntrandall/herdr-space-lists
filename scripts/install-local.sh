@@ -24,6 +24,10 @@ fi
 mkdir -p "$dst"
 rsync -a --delete "$src" "$dst/"
 herdr-app check "$dst" 2>&1 | grep -v -E '^\s*WARN' | tail -2
+# Let every window finish the hot reload the copy just started before switching layouts: a
+# layout switch that lands mid-render leaves "This view could not be rendered: interrupted" on
+# screen until the next change (seen 2026-12-03; renders themselves take 11-17 ms).
+sleep 4
 
 for home in "$HOME/.config/herdr-app" "$HOME"/.config/herdr-app-*(N/); do
   layout="$(HERDR_APP_HOME="$home" herdr-app status 2>/dev/null | python3 -c 'import sys,json;print(json.load(sys.stdin)["layout"])' 2>/dev/null)" || continue
