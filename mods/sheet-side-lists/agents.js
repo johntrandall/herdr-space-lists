@@ -354,7 +354,7 @@ export class AgentList {
     const groups = pinned.length ? [{ id: "pinned", label: "Pinned", members: pinned }] : [];
     // Groups, outermost first, each { id, label, members, state, depth, kind, leaf }; only leaf
     // groups (the innermost) list agent rows. "lists" is the Space Lists tree: list, its
-    // sub-lists, and the spaces in them; spaces in no list go under "Other spaces".
+    // sub-lists, and the spaces in them; spaces in no list go under "Not in a list".
     const folders = LISTS.folders, assign = LISTS.assign ?? {};
     const known = new Set(folders.map(f => f.id));
     const kidsOf = id => folders.filter(f => f.parent === id);
@@ -398,7 +398,7 @@ export class AgentList {
         for (const f of folders.filter(f => !f.parent || !known.has(f.parent))) list(f, depth);
         const loose = [...bySpace.keys()].filter(sp => !known.has(assign[sp]));
         if (loose.length) {
-          groups.push({ id: `${prefix}list-other`, label: "Other spaces", members: loose.flatMap(sp => bySpace.get(sp)), state: null, depth, kind: "list", plain: true, leaf: false });
+          groups.push({ id: `${prefix}list-other`, label: "Not in a list", members: loose.flatMap(sp => bySpace.get(sp)), state: null, depth, kind: "list", plain: true, leaf: false });
           for (const sp of loose) space(sp, depth + 1);
         }
       }
