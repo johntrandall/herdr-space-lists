@@ -178,6 +178,17 @@ export function renameFolder(id, name) {
   saveLists((x) => ({ ...x, folders: x.folders.map((f) => (f.id === id ? { ...f, name: clean } : f)) }));
 }
 
+// Move a list one place up (-1) or down (+1); the order is shared by every window.
+export function moveFolder(id, step) {
+  saveLists((x) => {
+    const fs = [...x.folders];
+    const i = fs.findIndex((f) => f.id === id), j = i + step;
+    if (i < 0 || j < 0 || j >= fs.length) return x;
+    [fs[i], fs[j]] = [fs[j], fs[i]];
+    return { ...x, folders: fs };
+  });
+}
+
 // Its spaces go back to the main list; the spaces themselves stay open.
 export function deleteFolder(id) {
   saveLists((x) => ({
