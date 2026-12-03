@@ -1,16 +1,75 @@
-// Space Lists' saved state, kept in Herdr's shared state (saved in shared.json):
+// Space Lists' saved state.
+// The lists, and which space is in which, are kept in ONE file shared by every Herdr
+// window on this computer, LISTS_FILE (each window may have its own HERDR_APP_HOME and
+// shared.json; the lists should be the same in all of them):
+//   { "folders": [{ id, name }], "assign": { spaceId: folderId } }
+// Written with writeTextFile's compare-and-swap, so two windows never overwrite each
+// other's change; every window watches the folder and reloads.
+// What one window shows stays in Herdr's shared state (shared.json), per window:
 //   space-groups.pins     [spaceId]                 pinned spaces, in the order they were pinned
-//   space-groups.folders  [{ id, name }]            folders, in the order they were made
-//   space-groups.assign   { spaceId: folderId }     the folder each space is in
 //   space-groups.folded   [folderId | "pinned"]     sections folded in the sidebar
 //   space-groups.one-open true | absent             opening a section folds the others
 //   space-groups.hidden   [folderId]                lists hidden from the sidebar
 //   space-groups.hide-unlisted true | absent        spaces in no list (and not pinned) leave the sidebar
-import { shared, setShared, spaces, panes, exec, window } from "herdr";
+// space-groups.folders and space-groups.assign in shared state are read once, to seed
+// the file when it does not exist yet.
+import { shared, setShared, spaces, panes, exec, window, home, readTextFile, writeTextFile, watchFolder, checking } from "herdr";
+
+export const LISTS_DIR = `${home()}/.config/herdr-space-lists`;
+const LISTS_FILE = `${LISTS_DIR}/lists.json`;
+let lists = { folders: [], assign: {} };
+let listsText = null; // the file's text as last read or written (writeTextFile's "expected")
+let listsLoaded = false;
+
+const cleanLists = (v) => ({
+  folders: Array.isArray(v?.folders) ? v.folders.filter((f) => f && typeof f.id === "string" && typeof f.name === "string") : [],
+  assign: v?.assign && typeof v.assign === "object" && !Array.isArray(v.assign) ? v.assign : {},
+});
+
+// Read the file; when it is missing, seed it from this window's old shared-state lists.
+export async function loadLists() {
+  if (!checking()) await exec("mkdir", ["-p", LISTS_DIR]).catch(() => null);
+  const text = await readTextFile(LISTS_FILE).catch(() => null);
+  if (text === null) {
+    lists = cleanLists({ folders: shared("space-groups.folders"), assign: shared("space-groups.assign") });
+    listsText = null;
+    listsLoaded = true;
+    if (!checking() && (lists.folders.length || Object.keys(lists.assign).length)) await saveLists((x) => x);
+    return true;
+  }
+  if (text === listsText && listsLoaded) return false;
+  try { lists = cleanLists(JSON.parse(text)); } catch { return false; }
+  listsText = text;
+  listsLoaded = true;
+  return true;
+}
+
+// Apply a change to the lists: at once here, then to the file. If another window
+// changed the file first, reload and apply the change again on top of theirs.
+async function saveLists(change) {
+  lists = cleanLists(change(cleanLists(lists)));
+  if (checking()) return;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const text = JSON.stringify(lists, null, 2) + "\n";
+    try {
+      await exec("mkdir", ["-p", LISTS_DIR]);
+      await writeTextFile(LISTS_FILE, text, listsText);
+      listsText = text;
+      return;
+    } catch {
+      const fresh = await readTextFile(LISTS_FILE).catch(() => null);
+      listsText = fresh;
+      if (fresh !== null) { try { lists = cleanLists(change(cleanLists(JSON.parse(fresh)))); } catch {} }
+    }
+  }
+}
+
+// Wait for the next change in the lists folder (for a view's watch loop).
+export function watchLists() {
+  return watchFolder(LISTS_DIR);
+}
 
 const PINS = "space-groups.pins";
-const FOLDERS = "space-groups.folders";
-const ASSIGN = "space-groups.assign";
 const FOLDED = "space-groups.folded";
 const ONE_OPEN = "space-groups.one-open";
 const HIDDEN = "space-groups.hidden";
@@ -23,8 +82,8 @@ const map = (key) => {
 };
 
 export const pins = () => list(PINS).filter((id) => typeof id === "string");
-export const folders = () => list(FOLDERS).filter((f) => f && typeof f.id === "string" && typeof f.name === "string");
-export const assignments = () => map(ASSIGN);
+export const folders = () => lists.folders;
+export const assignments = () => lists.assign;
 export const folded = () => new Set(list(FOLDED));
 export const hidden = () => new Set(list(HIDDEN).filter((id) => folders().some((f) => f.id === id)));
 
@@ -94,31 +153,37 @@ export function toggleHideUnlisted() {
 }
 
 export function assign(spaceId, folderId) {
-  const a = { ...assignments() };
-  if (folderId) a[spaceId] = folderId;
-  else delete a[spaceId];
-  setShared(ASSIGN, a);
+  saveLists((x) => {
+    if (folderId) x.assign = { ...x.assign, [spaceId]: folderId };
+    else { x.assign = { ...x.assign }; delete x.assign[spaceId]; }
+    return x;
+  });
 }
 
 export function newFolder(name, spaceId) {
   const clean = String(name ?? "").trim();
   if (!clean) return null;
   const id = `f${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
-  setShared(FOLDERS, [...folders(), { id, name: clean }]);
-  if (spaceId) assign(spaceId, id);
+  saveLists((x) => {
+    x.folders = [...x.folders, { id, name: clean }];
+    if (spaceId) x.assign = { ...x.assign, [spaceId]: id };
+    return x;
+  });
   return id;
 }
 
 export function renameFolder(id, name) {
   const clean = String(name ?? "").trim();
   if (!clean) return;
-  setShared(FOLDERS, folders().map((f) => (f.id === id ? { ...f, name: clean } : f)));
+  saveLists((x) => ({ ...x, folders: x.folders.map((f) => (f.id === id ? { ...f, name: clean } : f)) }));
 }
 
 // Its spaces go back to the main list; the spaces themselves stay open.
 export function deleteFolder(id) {
-  setShared(FOLDERS, folders().filter((f) => f.id !== id));
-  setShared(ASSIGN, Object.fromEntries(Object.entries(assignments()).filter(([, f]) => f !== id)));
+  saveLists((x) => ({
+    folders: x.folders.filter((f) => f.id !== id),
+    assign: Object.fromEntries(Object.entries(x.assign).filter(([, f]) => f !== id)),
+  }));
   setShared(FOLDED, [...folded()].filter((k) => k !== id));
   setShared(HIDDEN, list(HIDDEN).filter((k) => k !== id));
 }
@@ -130,10 +195,12 @@ export function prune() {
   const p = pins();
   const keptPins = p.filter((id) => ids.has(id));
   if (keptPins.length !== p.length) setShared(PINS, keptPins);
+  if (!listsLoaded) return; // the shared lists file is not read yet: keep everything.
   const a = assignments();
   const folderIds = new Set(folders().map((f) => f.id));
-  const keptA = Object.fromEntries(Object.entries(a).filter(([s, f]) => ids.has(s) && folderIds.has(f)));
-  if (Object.keys(keptA).length !== Object.keys(a).length) setShared(ASSIGN, keptA);
+  const keep = ([s, f]) => ids.has(s) && folderIds.has(f);
+  if (Object.entries(a).every(keep)) return;
+  saveLists((x) => ({ ...x, assign: Object.fromEntries(Object.entries(x.assign).filter(keep)) }));
 }
 
 // Where a space is now: its first terminal's live folder, else where it was made.

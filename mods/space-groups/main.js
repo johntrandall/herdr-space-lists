@@ -12,7 +12,7 @@
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, ScrollHandle } from "gpui-base";
 import { spaces, machines, panes, run, openOverlay, exec, hc, theme, shared, setShared, watchFolder, window, layout, props, checking, notify } from "herdr";
-import { pins, folders, assignments, folded, hidden, hideUnlisted, toggleFolded, togglePin, assign, isPinned, prune, moveToSection } from "./store.js";
+import { pins, folders, assignments, folded, hidden, hideUnlisted, toggleFolded, togglePin, assign, isPinned, prune, moveToSection, loadLists, watchLists } from "./store.js";
 import { Menu, Prompt } from "./menu.js";
 import { checkForUpdate, installVersion, openLink, skipVersion, stopChecking } from "./update.js";
 
@@ -129,6 +129,19 @@ class Spaces {
     cx.timer.every(15000, cx => this.refreshMachines(cx));
     // Refresh only when the refs could have changed (see `due`).
     cx.timer.every(250, (cx) => this.checkNew(cx));
+    // The lists are shared by every Herdr window through one file: read it, then
+    // reload whenever it changes (another window made or moved something).
+    if (!checking()) cx.spawn(async (cx) => {
+      await loadLists();
+      cx.notify();
+      for (;;) {
+        // Any event: reload and redraw (also after this window's own menu wrote the file).
+        const ok = await watchLists().then(() => true, () => false);
+        if (!ok) await new Promise((r) => cx.timer.after(5000, () => r()));
+        await loadLists();
+        cx.notify();
+      }
+    });
     // New versions: at most one look a day (see update.js).
     this.update = null;
     if (!checking()) cx.spawn(async (cx) => { this.update = await checkForUpdate().catch(() => null); cx.notify(); });
