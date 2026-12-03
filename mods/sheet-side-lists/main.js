@@ -1,7 +1,7 @@
-import { View, div, image } from "gpui-kit";
+import { View, div, image, svg } from "gpui-kit";
 import { h_flex, v_flex, ScrollHandle } from "gpui-base";
 import { agents, checking, keys, layout, openOverlay, props, run, spaces, theme, updates, window } from "herdr";
-import { AgentList, groupedBySpace, agentMode, nextAgentMode, MODE_LABEL } from "./agents.js";
+import { AgentList, groupedBySpace, agentMode, nextAgentMode, MODE_LABEL, onlyOpen, toggleOnlyOpen } from "./agents.js";
 import { SidebarMenu, formatShortcut, icon } from "./menus.js";
 import { SpaceList } from "./spaces.js";
 import { SIDEBAR, DEFAULT_SIDEBAR_WIDTH, expanded, findNode, sidebarMode, rememberWidth, toggleSidebar } from "./sidebar.js";
@@ -135,8 +135,16 @@ export default class SheetSide extends View {
     const sort = this.button(t, "sheet-agent-sort", mode === "lists" ? "folder" : mode === "grouped" ? "layers" : "clock",
       `Agents: ${MODE_LABEL[mode]} (click: ${nextLabel})`,
       () => nextAgentMode());
+    // Only open lists: on, the panel leaves out agents in lists folded in the Spaces sidebar.
+    const on = onlyOpen();
+    const filter = h_flex().id("sheet-agent-filter").size(26).flex_none().items_center().justify_center().rounded(7)
+      .text_color(on ? t.accent : t.dim).when(on, el => el.bg(t.selected)).hover(s => s.bg(t.hover).text_color(t.foreground)).cursor_pointer()
+      .tooltip(on ? "Showing only lists open in the Spaces sidebar (click: show all)" : "Showing all lists (click: only lists open in the Spaces sidebar)")
+      .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+      .on_click((_e, cx) => { toggleOnlyOpen(); cx.notify(); })
+      .child(svg("mods/sheet-side-lists/icons/list-filter.svg").size(15));
     return v_flex().size_full().min_h(0).text_size(13)
-      .when(!narrow, el => el.child(this.heading(t, this.agentsTitle(t)).mx(8).mt(6).child(sort)))
+      .when(!narrow, el => el.child(this.heading(t, this.agentsTitle(t)).mx(8).mt(6).child(filter).child(sort)))
       .when(!narrow && agents().length === 0, el => el.child(div().px(16).text_size(12).line_height("18px").text_color(t.dim)
         .tooltip("Older versions and agents inside tmux may not report it.")
         .child("Agents show up here once they report their status.")))
