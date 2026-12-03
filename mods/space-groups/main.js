@@ -96,6 +96,16 @@ function spaceAvatar(name) {
 // A space speaks up only when something in it needs you.
 // Statuses that make a space count as live in a list header.
 const LIVE = new Set(["working", "blocked", "done"]);
+// Tabs in a list's spaces: running (an agent working, blocked or done), and resting (an idle
+// agent, or a parked Claude stub: claude-park puts 💤 in the tab's name). Plain shells are neither.
+function tabCounts(rows) {
+  let running = 0, resting = 0;
+  for (const r of rows) for (const tb of r.w.tabs ?? []) {
+    if (LIVE.has(tb.status)) running++;
+    else if (tb.status === "idle" || tb.name.includes("💤")) resting++;
+  }
+  return { running, resting };
+}
 
 export function glyph(status) {
   return status === "blocked" || status === "done" ? "●" : "·";
@@ -414,7 +424,7 @@ class Spaces {
   // to pin it or put it in the folder; right-click a folder for Rename and Delete.
   // `live`: spaces in it whose agents are working, waiting on the person (blocked) or finished
   // unseen (done). Idle agents, parked Claude stubs and plain shells report idle or no status.
-  sectionHead(key, title, icon, count, live, t, collapsed) {
+  sectionHead(key, title, icon, count, live, tabs, t, collapsed) {
     const isFolder = key !== "pinned";
     const shut = folded().has(key);
     const target = this.pressed !== null && this.overHead === key;
@@ -469,13 +479,17 @@ class Spaces {
       })
       .on_mouse_down("right", (_e, cx) => { cx.stop_propagation(); if (isFolder) this.folderMenu(key); });
     if (collapsed) {
-      return railCell(head.w(RAIL_CELL).justify_center().tooltip(`${title} (${live} live of ${count})${shut ? " · folded" : ""}`)
+      return railCell(head.w(RAIL_CELL).justify_center().tooltip(`${title} (${live} live of ${count} spaces; tabs: ${tabs.running} running, ${tabs.resting} idle or parked)${shut ? " · folded" : ""}`)
         .child(svg(ICON(icon)).size(13).flex_none().text_color(shut ? t.dim : t.muted)));
     }
     return head.px(8)
       .child(svg(ICON(icon)).size(13).flex_none())
       .child(div().flex_1().min_w(0).truncate().child(title))
-      .child(h_flex().id(`sg-live-${key}`).flex_none().tooltip(`${live} live (working, blocked or done) of ${count} spaces`)
+      .child(h_flex().id(`sg-tabs-${key}`).flex_none().gap(5)
+        .tooltip(`Tabs: ${tabs.running} running (agent working, blocked or done), ${tabs.resting} idle or parked (💤)`)
+        .child(div().text_color(tabs.running ? t.accent : t.dim).child(`▶${tabs.running}`))
+        .child(div().text_color(t.dim).child(`◌${tabs.resting}`)))
+      .child(h_flex().id(`sg-live-${key}`).flex_none().tooltip(`Spaces: ${live} live (working, blocked or done) of ${count}`)
         .child(div().text_color(live ? t.accent : t.dim).child(String(live)))
         .child(div().text_color(t.dim).child(`/${count}`)))
       .child(svg(ICON(`chevron-${shut ? "right" : "down"}`)).size(11).flex_none());
@@ -500,7 +514,7 @@ class Spaces {
     // picker or a key), so the space you are in is always in view.
     const section = (key, title, icon, rows) => {
       const live = rows.filter((r) => LIVE.has(r.w.status)).length;
-      pre.push(this.sectionHead(key, title, icon, rows.length, live, t, collapsed));
+      pre.push(this.sectionHead(key, title, icon, rows.length, live, tabCounts(rows), t, collapsed));
       for (const r of shut.has(key) ? rows.filter((r) => r.w.active) : rows) {
         if (r.w.active) activePre = pre.length;
         pre.push(collapsed ? this.compact(r, t) : this.row({ ...r, tree: null, section: key }, t, 14));
