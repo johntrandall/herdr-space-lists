@@ -23,8 +23,9 @@ export const MODE_LABEL = { lists: "Grouped by list", grouped: "Grouped by space
 export const agentMode = () => MODES.includes(shared("agents-lists.sort")) ? shared("agents-lists.sort") : "lists";
 // "Only open lists": hide agents whose space is in a list folded in this window's Spaces
 // sidebar (Space Lists keeps the folded list ids in shared "space-groups.folded"). Per window.
-export const onlyOpen = () => localStorage.getItem("agents.onlyOpen") !== "false";
-export const toggleOnlyOpen = () => localStorage.setItem("agents.onlyOpen", String(!onlyOpen()));
+// Shared state (this window), so the view menu's popup and the panel see the same value.
+export const onlyOpen = () => shared("agents-lists.onlyOpen") !== false;
+export const toggleOnlyOpen = () => setShared("agents-lists.onlyOpen", !onlyOpen());
 function inFoldedList(spaceId) {
   const fid = (LISTS.assign ?? {})[spaceId];
   if (!fid) return false;
@@ -32,6 +33,7 @@ function inFoldedList(spaceId) {
   const f = LISTS.folders.find(x => x.id === fid);
   return !!f && (shut.has(f.id) || (!!f.parent && shut.has(f.parent)));
 }
+export const setAgentMode = (m) => setShared("agents-lists.sort", m);
 export const nextAgentMode = () => setShared("agents-lists.sort", MODES[(MODES.indexOf(agentMode()) + 1) % MODES.length]);
 
 const rank = { blocked: 4, done: 3, working: 2, idle: 1 };

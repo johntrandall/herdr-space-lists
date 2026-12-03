@@ -1,7 +1,7 @@
 import { View, div, image, svg } from "gpui-kit";
 import { h_flex, v_flex, ScrollHandle } from "gpui-base";
-import { agents, checking, keys, layout, openOverlay, props, run, spaces, theme, updates, window } from "herdr";
-import { AgentList, groupedBySpace, agentMode, nextAgentMode, MODE_LABEL, onlyOpen, toggleOnlyOpen } from "./agents.js";
+import { agents, checking, keys, layout, openOverlay, closeOverlay, props, run, spaces, theme, updates, window } from "herdr";
+import { AgentList, groupedBySpace, agentMode, setAgentMode, MODE_LABEL, onlyOpen, toggleOnlyOpen } from "./agents.js";
 import { SidebarMenu, formatShortcut, icon } from "./menus.js";
 import { SpaceList } from "./spaces.js";
 import { SIDEBAR, DEFAULT_SIDEBAR_WIDTH, expanded, findNode, sidebarMode, rememberWidth, toggleSidebar } from "./sidebar.js";
@@ -10,6 +10,7 @@ export default class SheetSide extends View {
   init(_props, cx) {
     const options = props();
     if (options?.menu) { this.menu = new SidebarMenu(options, cx); return; }
+    if (options?.agentsMenu) { this.agentsMenu = true; return; }
     this.part = options?.part ?? "spaces";
     const persist = !checking();
     if (this.part === "spaces") {
@@ -129,22 +130,22 @@ export default class SheetSide extends View {
   }
 
   agentList(t, narrow) {
-    // One button cycles the view: grouped by list -> grouped by space -> priority.
-    const mode = agentMode();
-    const nextLabel = MODE_LABEL[["lists", "grouped", "priority"][(["lists", "grouped", "priority"].indexOf(mode) + 1) % 3]];
-    const sort = this.button(t, "sheet-agent-sort", mode === "lists" ? "folder" : mode === "grouped" ? "layers" : "clock",
-      `Agents: ${MODE_LABEL[mode]} (click: ${nextLabel})`,
-      () => nextAgentMode());
-    // Only open lists: on, the panel leaves out agents in lists folded in the Spaces sidebar.
-    const on = onlyOpen();
-    const filter = h_flex().id("sheet-agent-filter").size(26).flex_none().items_center().justify_center().rounded(7)
-      .text_color(on ? t.accent : t.dim).when(on, el => el.bg(t.selected)).hover(s => s.bg(t.hover).text_color(t.foreground)).cursor_pointer()
-      .tooltip(on ? "Showing only lists open in the Spaces sidebar (click: show all)" : "Showing all lists (click: only lists open in the Spaces sidebar)")
+    // The view drop-down, as in the stock panel's sort menu: the button names the current view
+    // (and shows the filter icon while "only open lists" is on); the menu lists every choice.
+    const mode = agentMode(), filtered = onlyOpen();
+    const SHORT = { lists: "By list", grouped: "By space", priority: "Priority" };
+    const sort = h_flex().id("sheet-agent-sort").h(24).px(6).gap(4).flex_none().items_center().rounded(7)
+      .text_size(11.5).text_color(t.dim).hover(s => s.bg(t.hover).text_color(t.foreground)).cursor_pointer()
+      .tooltip(`Agents: ${MODE_LABEL[mode]}${filtered ? ", only lists open above" : ", all lists"}. Click to change.`)
       .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
-      .on_click((_e, cx) => { toggleOnlyOpen(); cx.notify(); })
-      .child(svg("mods/sheet-side-lists/icons/list-filter.svg").size(15));
+      .on_click(() => openOverlay({ mod: "sheet-side-lists", kind: "popup", width: 240, height: 230, props: { agentsMenu: true } }))
+      .child(icon(mode === "lists" ? "folder" : mode === "grouped" ? "layers" : "clock", 13))
+      .child(div().child(SHORT[mode]))
+      .when(filtered, el => el.child(svg("mods/sheet-side-lists/icons/list-filter.svg").size(13).text_color(t.accent)))
+      .child(icon("chevron-down", 11));
+    const filter = div();
     return v_flex().size_full().min_h(0).text_size(13)
-      .when(!narrow, el => el.child(this.heading(t, this.agentsTitle(t)).mx(8).mt(6).child(filter).child(sort)))
+      .when(!narrow, el => el.child(this.heading(t, this.agentsTitle(t)).mx(8).mt(6).child(sort)))
       .when(!narrow && agents().length === 0, el => el.child(div().px(16).text_size(12).line_height("18px").text_color(t.dim)
         .tooltip("Older versions and agents inside tmux may not report it.")
         .child("Agents show up here once they report their status.")))
@@ -155,9 +156,29 @@ export default class SheetSide extends View {
           .on_click(toggleSidebar).child("»"))));
   }
 
+  // The Agents view menu (opened by the view button): how to group, and which lists to show.
+  renderAgentsMenu(t) {
+    const mode = agentMode(), filtered = onlyOpen();
+    const item = (id, glyph, label, checked, act) => h_flex().id(`agents-menu-${id}`).h(30).px(8).gap(9).rounded(7).items_center()
+      .text_color(t.foreground).hover(el => el.bg(t.hover)).cursor_pointer()
+      .on_click(() => { act(); closeOverlay(props().overlay); })
+      .child(glyph).child(div().flex_1().child(label))
+      .when(checked, el => el.child(icon("check", 14)));
+    const title = (text) => div().px(8).pt(4).pb(4).text_size(11).text_color(t.dim).child(text);
+    return v_flex().w_full().p(5).bg(t.popover).text_size(12.8)
+      .child(title("Group agents"))
+      .child(item("lists", icon("folder", 14), "By list", mode === "lists", () => setAgentMode("lists")))
+      .child(item("grouped", icon("layers", 14), "By space", mode === "grouped", () => setAgentMode("grouped")))
+      .child(item("priority", icon("clock", 14), "By priority (no groups)", mode === "priority", () => setAgentMode("priority")))
+      .child(div().h(1).mx(8).my(4).bg(t.border))
+      .child(title("Show"))
+      .child(item("only-open", svg("mods/sheet-side-lists/icons/list-filter.svg").size(14), "Only lists open above", filtered, () => toggleOnlyOpen()));
+  }
+
   render() {
     const t = theme();
     if (this.menu) return this.menu.render(t);
+    if (this.agentsMenu) return this.renderAgentsMenu(t);
     const root = layout();
     const node = findNode(root, SIDEBAR.id);
     const width = node?.size?.px ?? DEFAULT_SIDEBAR_WIDTH;
