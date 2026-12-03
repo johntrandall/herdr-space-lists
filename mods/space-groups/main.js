@@ -96,15 +96,30 @@ function spaceAvatar(name) {
 // A space speaks up only when something in it needs you.
 // Statuses that make a space count as live in a list header.
 const LIVE = new Set(["working", "blocked", "done"]);
-// Tabs in a list's spaces: running (an agent working, blocked or done), and resting (an idle
-// agent, or a parked Claude stub: claude-park puts 💤 in the tab's name). Plain shells are neither.
-function tabCounts(rows) {
-  let running = 0, resting = 0;
-  for (const r of rows) for (const tb of r.w.tabs ?? []) {
-    if (LIVE.has(tb.status)) running++;
-    else if (tb.status === "idle" || tb.name.includes("💤")) resting++;
+// Terminals in a list's spaces, one bucket each (John 2026-12-03, design F6):
+// live   = an agent runs in it: it reports any status (working, blocked, done or idle) or is an agent program;
+// parked = a parked Claude stub (`claude-park stub`, a Python script: Herdr names the program after it);
+// other  = any other program in front (btop, a dashboard, a server);
+// total  = every terminal, bare shells included. Mod panes are not terminals and do not count.
+const PARKED = /claude-park/i;
+function terminalCounts(rows, byTab) {
+  const c = { live: 0, parked: 0, other: 0, total: 0 };
+  for (const r of rows) for (const tb of r.w.tabs ?? []) for (const p of byTab.get(tb.id) ?? []) {
+    c.total++;
+    const prog = p.program ?? {};
+    if (p.status || prog.agent) c.live++;
+    else if (PARKED.test(prog.key ?? "") || PARKED.test(prog.name ?? "")) c.parked++;
+    else if (!prog.shell) c.other++;
   }
-  return { running, resting };
+  return c;
+}
+function tabPanes() {
+  const byTab = new Map();
+  for (const p of panes()) if (p.terminal) {
+    const list = byTab.get(p.tab);
+    if (list) list.push(p); else byTab.set(p.tab, [p]);
+  }
+  return byTab;
 }
 
 export function glyph(status) {
@@ -424,10 +439,12 @@ class Spaces {
   // to pin it or put it in the folder; right-click a folder for Rename and Delete.
   // `live`: spaces in it whose agents are working, waiting on the person (blocked) or finished
   // unseen (done). Idle agents, parked Claude stubs and plain shells report idle or no status.
-  // `depth` 1 is a sub-list: its header is indented under its parent's. A parent's counts
-  // include its sub-lists' spaces.
+  // `tabs`: terminal counts (terminalCounts). `depth` 1 is a sub-list: its header is indented
+  // under its parent's. A parent's counts include its sub-lists' spaces and terminals.
   sectionHead(key, title, icon, count, live, tabs, t, collapsed, depth = 0) {
     const isFolder = key !== "pinned";
+    // The folder fills: blue while an agent is live in the list, grey while only other programs run.
+    const lit = icon !== "folder" ? null : tabs.live ? t.accent : tabs.other ? t.muted : null;
     const shut = folded().has(key);
     const target = this.pressed !== null && this.overHead === key;
     // Dragging a list header onto another list's header moves it there (a plain click still folds).
@@ -481,20 +498,25 @@ class Spaces {
       })
       .on_mouse_down("right", (_e, cx) => { cx.stop_propagation(); if (isFolder) this.folderMenu(key); });
     if (collapsed) {
-      return railCell(head.w(RAIL_CELL).justify_center().tooltip(`${title} (${live} live of ${count} spaces; tabs: ${tabs.running} running, ${tabs.resting} idle or parked)${shut ? " · folded" : ""}`)
-        .child(svg(ICON(icon)).size(13).flex_none().text_color(shut ? t.dim : t.muted)));
+      return railCell(head.w(RAIL_CELL).justify_center().tooltip(`${title} (${live} live of ${count} spaces; terminals: ${tabs.live} live, ${tabs.parked} parked, ${tabs.other} other, ${tabs.total} in all)${shut ? " · folded" : ""}`)
+        .child(svg(ICON(lit ? `${icon}-filled` : icon)).size(13).flex_none().text_color(lit ?? (shut ? t.dim : t.muted))));
     }
+    // Design F6: spaces live/total, then terminals live/parked/other/total. A zero is faded in place.
+    const n = (v, color) => div().text_color(color).when(!v, (el) => el.opacity(0.45)).child(String(v));
+    const slash = () => div().text_color(t.dim).opacity(0.45).child("/");
     return head.px(8)
       .when(depth > 0, (el) => el.ml(14))
-      .child(svg(ICON(icon)).size(13).flex_none())
-      .child(div().flex_1().min_w(0).truncate().child(title))
-      .child(h_flex().id(`sg-tabs-${key}`).flex_none().gap(5)
-        .tooltip(`Tabs: ${tabs.running} running (agent working, blocked or done), ${tabs.resting} idle or parked (💤)`)
-        .child(div().text_color(tabs.running ? t.accent : t.dim).child(`▶${tabs.running}`))
-        .child(div().text_color(t.dim).child(`◌${tabs.resting}`)))
+      .child(svg(ICON(lit ? `${icon}-filled` : icon)).size(13).flex_none().when(lit, (el) => el.text_color(lit)))
+      .child(div().flex_1().min_w(0).truncate().when(tabs.live > 0, (el) => el.text_color(t.foreground)).child(title))
       .child(h_flex().id(`sg-live-${key}`).flex_none().tooltip(`Spaces: ${live} live (working, blocked or done) of ${count}`)
         .child(div().text_color(live ? t.accent : t.dim).child(String(live)))
         .child(div().text_color(t.dim).child(`/${count}`)))
+      .when(tabs.total > 0, (el) => el.child(h_flex().id(`sg-terms-${key}`).flex_none().ml(3)
+        .tooltip(`Terminals: ${tabs.live} live agents (working, blocked, done or idle), ${tabs.parked} parked (claude-park), ${tabs.other} other programs, ${tabs.total} in all (${tabs.total - tabs.live - tabs.parked - tabs.other} shells)`)
+        .child(n(tabs.live, t.accent)).child(slash())
+        .child(n(tabs.parked, t.muted)).child(slash())
+        .child(n(tabs.other, t.dim)).child(slash())
+        .child(div().text_color(t.dim).child(String(tabs.total)))))
       .child(svg(ICON(`chevron-${shut ? "right" : "down"}`)).size(11).flex_none());
   }
 
@@ -514,9 +536,10 @@ class Spaces {
     let activePre = -1;
     // A folded section still shows its active space (switched to from Agents, the
     // picker or a key), so the space you are in is always in view.
+    const byTab = tabPanes();
     const head = (key, title, icon, counted, depth) => {
       const live = counted.filter((r) => LIVE.has(r.w.status)).length;
-      pre.push(this.sectionHead(key, title, icon, counted.length, live, tabCounts(counted), t, collapsed, depth));
+      pre.push(this.sectionHead(key, title, icon, counted.length, live, terminalCounts(counted, byTab), t, collapsed, depth));
     };
     const body = (key, rows, open, indent) => {
       for (const r of open ? rows : rows.filter((r) => r.w.active)) {
