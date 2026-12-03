@@ -115,9 +115,10 @@ function terminalCounts(rows, byTab) {
   }
   return c;
 }
-function tabPanes() {
+// `ps`: panes() as ordered() already read it this render (each read copies every pane).
+function tabPanes(ps) {
   const byTab = new Map();
-  for (const p of panes()) if (p.terminal) {
+  for (const p of ps) if (p.terminal) {
     const list = byTab.get(p.tab);
     if (list) list.push(p); else byTab.set(p.tab, [p]);
   }
@@ -538,7 +539,7 @@ class Spaces {
     let activePre = -1;
     // A folded section still shows its active space (switched to from Agents, the
     // picker or a key), so the space you are in is always in view.
-    const byTab = tabPanes();
+    const byTab = tabPanes(this.ps ?? panes());
     const head = (key, title, icon, counted, depth) => {
       const live = counted.filter((r) => LIVE.has(r.w.status)).length;
       pre.push(this.sectionHead(key, title, icon, counted.length, live, terminalCounts(counted, byTab), t, collapsed, depth));
@@ -590,6 +591,7 @@ class Spaces {
   // Spaces in order, each worktree space moved under its main checkout's.
   ordered() {
     const sp = spaces(), ps = panes();
+    this.ps = ps;
     const ready = (w) => this.shown.has(w.id) || where(w, ps) in this.git || Date.now() - (this.born[w.id] ??= Date.now()) > 1500;
     for (const w of sp) if (!this.shown.has(w.id) && ready(w)) this.shown.add(w.id);
     const list = sp.map((w, i) => ({ w, i, g: this.git[where(w, ps)] ?? null }));
