@@ -784,9 +784,14 @@ class Spaces {
     const colors = shared("space.colors") ?? {};
     const color = colors[w.id] ?? "ansi6";
     const fill = color.startsWith("#") ? color : (MARK[color] ?? t[color]);
+    // State bar at the row's left edge (round 9, S2): blue while an agent is live in the space,
+    // grey while only another program runs, none for parked stubs and shells.
+    const st = terminalCounts([{ w }], this.byTab ?? new Map());
+    const stateColor = st.live ? t.accent : st.other ? t.muted : null;
     return v_flex()
       .relative()
       .id(`space-${w.id}`)
+      .when(Boolean(stateColor), (el) => el.child(div().absolute().left(indent > 0 ? indent - 4 : 2).top(6).bottom(6).w(3).rounded(2).bg(stateColor)))
       .px(8)
       .when(indent > 0, (el) => el.pl(8 + indent))
       .h(this.rowMode === "both" ? 42 : rowHeight({ tree }))
