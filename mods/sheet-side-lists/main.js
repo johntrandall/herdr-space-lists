@@ -133,7 +133,7 @@ export default class SheetSide extends View {
     // The view drop-down, as in the stock panel's sort menu: the button names the current view
     // (and shows the filter icon while "only open lists" is on); the menu lists every choice.
     const mode = agentMode(), filtered = onlyOpen();
-    const SHORT = { lists: "By list", grouped: "By space", priority: "Priority" };
+    const SHORT = { lists: "List › space", grouped: "Space", priority: "Priority" };
     const sort = h_flex().id("sheet-agent-sort").h(24).px(6).gap(4).flex_none().items_center().rounded(7)
       .text_size(11.5).text_color(t.dim).hover(s => s.bg(t.hover).text_color(t.foreground)).cursor_pointer()
       .tooltip(`Group agents: ${MODE_LABEL[mode]}. Click to change.`)
@@ -177,7 +177,7 @@ export default class SheetSide extends View {
     const title = (text) => div().px(8).pt(4).pb(4).text_size(11).text_color(t.dim).child(text);
     return v_flex().w_full().p(5).bg(t.popover).text_size(12.8)
       .child(title("Group agents"))
-      .child(item("lists", icon("folder", 14), "By list", mode === "lists", () => setAgentMode("lists")))
+      .child(item("lists", icon("folder", 14), "By list, then space", mode === "lists", () => setAgentMode("lists")))
       .child(item("grouped", icon("layers", 14), "By space", mode === "grouped", () => setAgentMode("grouped")))
       .child(item("priority", icon("clock", 14), "By priority (no groups)", mode === "priority", () => setAgentMode("priority")));
   }
