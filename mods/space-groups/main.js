@@ -46,9 +46,20 @@ const narrow = () => (find(layout(), "sidebar")?.size?.px ?? Infinity) < 160;
 
 // Where a space is now: its first terminal's live folder, else where it was made.
 // `ps`: panes(), read once by the caller (each read copies every pane).
+// Indexed once per panes() read (tab -> its first pane with a folder, in panes() order), so a
+// render costs spaces + panes, not spaces x panes; with ~100 spaces and ~230 panes the plain scan
+// ran past Herdr's render time limit ("interrupted"). Same answer as ps.find(...) over the space's tabs.
+const firstCwd = new WeakMap();
 function place(s, ps) {
-  const tabs = new Set((s.tabs ?? []).map((c) => c.id));
-  return ps.find((p) => tabs.has(p.tab) && p.cwd)?.cwd || s.folder;
+  let idx = firstCwd.get(ps);
+  if (!idx) {
+    idx = new Map();
+    ps.forEach((p, i) => { if (p.cwd && !idx.has(p.tab)) idx.set(p.tab, { i, cwd: p.cwd }); });
+    firstCwd.set(ps, idx);
+  }
+  let best = null;
+  for (const c of s.tabs ?? []) { const e = idx.get(c.id); if (e && (!best || e.i < best.i)) best = e; }
+  return best?.cwd || s.folder;
 }
 const rowHeight = ({ tree }) => (tree ? 28 : 30);
 const RAIL_CELL = 32;
@@ -514,7 +525,8 @@ class Spaces {
       .child(h_flex().id(`sg-live-${key}`).flex_none().tooltip(`Spaces: ${live} live (working, blocked or done) of ${count}`)
         .child(div().text_color(live ? t.accent : t.dim).child(String(live)))
         .child(div().text_color(t.dim).child(`/${count}`)))
-      .when(tabs.total > 0, (el) => el.child(h_flex().id(`sg-terms-${key}`).flex_none().ml(3)
+      .when(tabs.total > 0, (el) => el.child(div().flex_none().w(1).h(11).bg(t.border)))
+      .when(tabs.total > 0, (el) => el.child(h_flex().id(`sg-terms-${key}`).flex_none()
         .tooltip(`Terminals: ${tabs.live} live agents (working, blocked, done or idle), ${tabs.parked} parked (claude-park), ${tabs.other} other programs, ${tabs.total} in all (${tabs.total - tabs.live - tabs.parked - tabs.other} shells)`)
         .child(n(tabs.live, t.accent)).child(slash())
         .child(n(tabs.parked, t.muted)).child(slash())
@@ -525,12 +537,14 @@ class Spaces {
 
   legend(t) {
     const sl = () => div().text_color(t.dim).opacity(0.45).child("/");
-    const group = (id, top, caption) => v_flex().id(id).flex_none().items_end()
-      .child(h_flex().children(top))
-      .child(div().text_size(9).text_color(t.dim).opacity(0.7).child(caption));
-    return h_flex().id("sg-legend").flex_none().justify_end().gap(7).pr(34).pb(3).text_size(10)
+    const group = (id, nums, caption) => v_flex().id(id).flex_none().items_end()
+      .child(div().text_size(9).text_color(t.dim).opacity(0.7).child(caption))
+      .child(h_flex().children(nums));
+    const bar = () => div().flex_none().w(1).h(11).bg(t.border);
+    return h_flex().id("sg-legend").flex_none().justify_end().items_end().gap(6).pr(34).pb(3).text_size(10)
       .tooltip("List headers: live spaces / all spaces (live = an agent working, blocked or done), then terminals: live agents (working, blocked, done or idle) / parked Claude stubs / other programs / all terminals, shells included")
       .child(group("sg-legend-spaces", [div().text_color(t.accent).child("live"), sl(), div().text_color(t.dim).child("∑")], "spaces"))
+      .child(bar().mb(2))
       .child(group("sg-legend-terms", [div().text_color(t.accent).child("live"), sl(), div().text_color(t.muted).child("parked"), sl(),
         div().text_color(t.dim).child("other"), sl(), div().text_color(t.dim).child("∑")], "terminals"));
   }
