@@ -1,7 +1,7 @@
 import { View, div, image, svg } from "gpui-kit";
 import { h_flex, v_flex, ScrollHandle } from "gpui-base";
 import { agents, checking, keys, layout, openOverlay, closeOverlay, props, run, spaces, theme, updates, window } from "herdr";
-import { AgentList, groupedBySpace, agentMode, setAgentMode, MODE_LABEL, onlyOpen, toggleOnlyOpen } from "./agents.js";
+import { AgentList, groupedBySpace, GROUP_LABEL, OUTERS, INNERS, outerGroup, innerGroup, setOuterGroup, setInnerGroup, onlyOpen, toggleOnlyOpen } from "./agents.js";
 import { SidebarMenu, formatShortcut, icon } from "./menus.js";
 import { SpaceList } from "./spaces.js";
 import { SIDEBAR, DEFAULT_SIDEBAR_WIDTH, expanded, findNode, sidebarMode, rememberWidth, toggleSidebar } from "./sidebar.js";
@@ -132,15 +132,15 @@ export default class SheetSide extends View {
   agentList(t, narrow) {
     // The view drop-down, as in the stock panel's sort menu: the button names the current view
     // (and shows the filter icon while "only open lists" is on); the menu lists every choice.
-    const mode = agentMode(), filtered = onlyOpen();
-    const SHORT = { lists: "List › space", grouped: "Space", priority: "Priority" };
+    const outer = outerGroup(), inner = innerGroup(), filtered = onlyOpen();
+    const viewLabel = inner === "none" ? GROUP_LABEL[outer] : `${GROUP_LABEL[outer]} · ${GROUP_LABEL[inner]}`;
     const sort = h_flex().id("sheet-agent-sort").h(24).px(6).gap(4).flex_none().items_center().rounded(7)
       .text_size(11.5).text_color(t.dim).hover(s => s.bg(t.hover).text_color(t.foreground)).cursor_pointer()
-      .tooltip(`Group agents: ${MODE_LABEL[mode]}. Click to change.`)
+      .tooltip(`Group agents by ${GROUP_LABEL[outer]}${inner === "none" ? "" : `, then by ${GROUP_LABEL[inner]}`}. Click to change.`)
       .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
-      .on_click(() => openOverlay({ mod: "sheet-side-lists", kind: "popup", width: 240, height: 150, props: { agentsMenu: true } }))
-      .child(icon(mode === "lists" ? "folder" : mode === "grouped" ? "layers" : "clock", 13))
-      .child(div().child(SHORT[mode]))
+      .on_click(() => openOverlay({ mod: "sheet-side-lists", kind: "popup", width: 240, height: 330, props: { agentsMenu: true } }))
+      .child(icon(outer === "lists" ? "folder" : outer === "space" ? "layers" : "clock", 13))
+      .child(div().child(viewLabel))
       .child(icon("chevron-down", 11));
     // The filter, its own button: names what it shows, highlighted while it filters.
     const filter = h_flex().id("sheet-agent-filter").h(24).px(6).gap(4).flex_none().items_center().rounded(7)
@@ -168,18 +168,20 @@ export default class SheetSide extends View {
 
   // The Agents view menu (opened by the view button): how to group, and which lists to show.
   renderAgentsMenu(t) {
-    const mode = agentMode(), filtered = onlyOpen();
-    const item = (id, glyph, label, checked, act) => h_flex().id(`agents-menu-${id}`).h(30).px(8).gap(9).rounded(7).items_center()
+    const outer = outerGroup(), inner = innerGroup();
+    const GLYPH = { lists: "folder", space: "layers", status: "clock", none: "minus" };
+    const item = (key, value, checked, act) => h_flex().id(`agents-menu-${key}-${value}`).h(28).px(8).gap(9).rounded(7).items_center()
       .text_color(t.foreground).hover(el => el.bg(t.hover)).cursor_pointer()
       .on_click(() => { act(); closeOverlay(props().overlay); })
-      .child(glyph).child(div().flex_1().child(label))
+      .child(icon(GLYPH[value], 14)).child(div().flex_1().child(GROUP_LABEL[value]))
       .when(checked, el => el.child(icon("check", 14)));
-    const title = (text) => div().px(8).pt(4).pb(4).text_size(11).text_color(t.dim).child(text);
+    const title = (text) => div().px(8).pt(4).pb(3).text_size(11).text_color(t.dim).child(text);
     return v_flex().w_full().p(5).bg(t.popover).text_size(12.8)
-      .child(title("Group agents"))
-      .child(item("lists", icon("folder", 14), "By list, then space", mode === "lists", () => setAgentMode("lists")))
-      .child(item("grouped", icon("layers", 14), "By space", mode === "grouped", () => setAgentMode("grouped")))
-      .child(item("priority", icon("clock", 14), "By priority (no groups)", mode === "priority", () => setAgentMode("priority")));
+      .child(title("Group by"))
+      .children(OUTERS.map(v => item("outer", v, v === outer, () => { setOuterGroup(v); if (!INNERS[v].includes(inner)) setInnerGroup("none"); })))
+      .child(div().h(1).mx(8).my(4).bg(t.border))
+      .child(title("then by"))
+      .children(INNERS[outer].map(v => item("inner", v, v === inner, () => setInnerGroup(v))));
   }
 
   render() {
