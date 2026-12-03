@@ -5,6 +5,7 @@
 //   space-groups.folded   [folderId | "pinned"]     sections folded in the sidebar
 //   space-groups.one-open true | absent             opening a section folds the others
 //   space-groups.hidden   [folderId]                lists hidden from the sidebar
+//   space-groups.hide-unlisted true | absent        spaces in no list (and not pinned) leave the sidebar
 import { shared, setShared, spaces, panes, exec, window } from "herdr";
 
 const PINS = "space-groups.pins";
@@ -13,6 +14,7 @@ const ASSIGN = "space-groups.assign";
 const FOLDED = "space-groups.folded";
 const ONE_OPEN = "space-groups.one-open";
 const HIDDEN = "space-groups.hidden";
+const HIDE_UNLISTED = "space-groups.hide-unlisted";
 
 const list = (key) => (Array.isArray(shared(key)) ? shared(key) : []);
 const map = (key) => {
@@ -84,6 +86,11 @@ export function hideFolder(id) {
 
 export function showHidden() {
   setShared(HIDDEN, []);
+}
+
+export const hideUnlisted = () => shared(HIDE_UNLISTED) === true;
+export function toggleHideUnlisted() {
+  setShared(HIDE_UNLISTED, !hideUnlisted());
 }
 
 export function assign(spaceId, folderId) {

@@ -12,7 +12,7 @@
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, ScrollHandle } from "gpui-base";
 import { spaces, machines, panes, run, openOverlay, exec, hc, theme, shared, setShared, watchFolder, window, layout, props, checking, notify } from "herdr";
-import { pins, folders, assignments, folded, hidden, toggleFolded, togglePin, assign, isPinned, prune, moveToSection } from "./store.js";
+import { pins, folders, assignments, folded, hidden, hideUnlisted, toggleFolded, togglePin, assign, isPinned, prune, moveToSection } from "./store.js";
 import { Menu, Prompt } from "./menu.js";
 import { checkForUpdate, installVersion, openLink, skipVersion, stopChecking } from "./update.js";
 
@@ -428,7 +428,8 @@ class Spaces {
     const folderIds = new Set(fs.map((f) => f.id));
     const a = assignments();
     const inFolder = (r) => !pinned.has(r.w.id) && folderIds.has(a[r.w.id]);
-    const rest = all.filter((r) => !pinned.has(r.w.id) && !inFolder(r));
+    // With hide-unlisted on, spaces in no list leave the sidebar, except the active one.
+    const rest = all.filter((r) => !pinned.has(r.w.id) && !inFolder(r) && (!hideUnlisted() || r.w.active));
     const shut = folded();
     const pre = [];
     let activePre = -1;
