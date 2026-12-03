@@ -19,7 +19,7 @@ async function loadLists() {
 // The view: priority, grouped by space, or grouped by list (default). Its own key, so the
 // stock panel's "agents.sort" is left alone.
 export const MODES = ["lists", "grouped", "priority"];
-export const MODE_LABEL = { lists: "Grouped by list", grouped: "Grouped by space", priority: "Priority" };
+export const MODE_LABEL = { lists: "by list, then space", grouped: "by space", priority: "by priority (no groups)" };
 export const agentMode = () => MODES.includes(shared("agents-lists.sort")) ? shared("agents-lists.sort") : "lists";
 // "Only open lists": hide agents whose space is in a list folded in this window's Spaces
 // sidebar (Space Lists keeps the folded list ids in shared "space-groups.folded"). Per window.
