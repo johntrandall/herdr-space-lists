@@ -1,0 +1,12 @@
+{
+  "_about": "Stock Herdr mods that one of our mods replaces in John's layouts, with the installed.json hashes of the stock files at the time we last reviewed them. scripts/check-stock-drift.sh compares these (and any mods/*/mod.json cloned_from) with ~/.config/herdr-app/installed.json. After reviewing a drift, update the hashes and herdr_app here.",
+  "space-groups": {
+    "name": "spaces",
+    "herdr_app": "0.1.20",
+    "reviewed": "2026-12-03",
+    "installed_json_hashes": {
+      "main.js": "8067902d05d475e4",
+      "mod.json": "4a42ed2202338077"
+    }
+  }
+}

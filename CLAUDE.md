@@ -22,3 +22,7 @@ The display name is **Space Lists** and the repo is `AlexJoom/herdr-space-lists`
 - MARKETING.md is local only (in .gitignore): draft posts, not for the public repo.
 - The README animation is made from `demo/`; demo/README.md tells how to make it again.
 - Write user-facing text (README, CHANGELOG, UI strings) in ASD-STE100 Simplified Technical English.
+
+## John's fork: updates
+
+On every Herdr app update and every upstream Space Lists release, follow UPSTREAM.md: run `scripts/check-stock-drift.sh` and review the stock panels we replaced (`spaces`, `sheet-side`) for features to port.
