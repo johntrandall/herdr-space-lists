@@ -1,3 +1,16 @@
+// ── JOHN'S FORK (John Randall, 2026-12-03) ───────────────────────────────────────────────
+// CANONICAL SOURCE: ~/dev/herdr-space-lists, branch `deployed`
+//   (`main` = upstream AlexJoom/herdr-space-lists; `feat/*` = our features, one per branch;
+//    `local/*` = changes for this machine only; `deployed` = main + every feat/* and local/*).
+// The folder Herdr runs, ~/.config/herdr-app/mods/space-groups/, is a COPY of
+//   mods/space-groups/ on `deployed`. Never edit the copy. Edit here, commit, merge into
+//   `deployed`, then run  ~/dev/herdr-space-lists/scripts/install-local.sh  which copies it in,
+//   checks it with `herdr-app check`, and reloads every open Herdr window.
+// Why a copy, not a link: Herdr hot-reloads a mod only when files change under its own mods
+//   folder; an edit through a link into ~/dev never reloads (Observed 2026-12-03).
+// The upstream "Update" button is switched off in update.js: it would replace this folder
+//   with upstream's release and drop our features.
+// ─────────────────────────────────────────────────────────────────────────────────────────
 // Space Lists: Herdr's spaces sidebar (cloned from the shipped `spaces` mod) with
 // three additions:
 //   1. Folders: right-click a space > a folder name, or drag it onto a folder's header.
