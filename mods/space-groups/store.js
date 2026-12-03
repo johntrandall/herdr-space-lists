@@ -3,12 +3,14 @@
 //   space-groups.folders  [{ id, name }]            folders, in the order they were made
 //   space-groups.assign   { spaceId: folderId }     the folder each space is in
 //   space-groups.folded   [folderId | "pinned"]     sections folded in the sidebar
+//   space-groups.one-open true | absent             opening a section folds the others
 import { shared, setShared, spaces, panes, exec, window } from "herdr";
 
 const PINS = "space-groups.pins";
 const FOLDERS = "space-groups.folders";
 const ASSIGN = "space-groups.assign";
 const FOLDED = "space-groups.folded";
+const ONE_OPEN = "space-groups.one-open";
 
 const list = (key) => (Array.isArray(shared(key)) ? shared(key) : []);
 const map = (key) => {
@@ -46,10 +48,29 @@ export function moveToSection(spaceId, section, beforeId) {
   assign(spaceId, section);
 }
 
+// Every section key: Pinned and each list.
+const sectionKeys = () => ["pinned", ...folders().map((f) => f.id)];
+
+export const oneOpen = () => shared(ONE_OPEN) === true;
+
+// With one-open on, opening a section folds every other one.
 export function toggleFolded(key) {
   const f = folded();
-  f.has(key) ? f.delete(key) : f.add(key);
+  if (f.has(key)) {
+    f.delete(key);
+    if (oneOpen()) for (const k of sectionKeys()) if (k !== key) f.add(k);
+  } else f.add(key);
   setShared(FOLDED, [...f]);
+}
+
+// Turning it on keeps the first open section open and folds the rest.
+export function toggleOneOpen() {
+  const on = !oneOpen();
+  setShared(ONE_OPEN, on);
+  if (!on) return;
+  const f = folded();
+  const keep = sectionKeys().find((k) => !f.has(k));
+  setShared(FOLDED, sectionKeys().filter((k) => k !== keep));
 }
 
 export function assign(spaceId, folderId) {
