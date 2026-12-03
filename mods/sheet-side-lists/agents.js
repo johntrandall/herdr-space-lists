@@ -21,6 +21,17 @@ async function loadLists() {
 export const MODES = ["lists", "grouped", "priority"];
 export const MODE_LABEL = { lists: "Grouped by list", grouped: "Grouped by space", priority: "Priority" };
 export const agentMode = () => MODES.includes(shared("agents-lists.sort")) ? shared("agents-lists.sort") : "lists";
+// "Only open lists": hide agents whose space is in a list folded in this window's Spaces
+// sidebar (Space Lists keeps the folded list ids in shared "space-groups.folded"). Per window.
+export const onlyOpen = () => localStorage.getItem("agents.onlyOpen") !== "false";
+export const toggleOnlyOpen = () => localStorage.setItem("agents.onlyOpen", String(!onlyOpen()));
+function inFoldedList(spaceId) {
+  const fid = (LISTS.assign ?? {})[spaceId];
+  if (!fid) return false;
+  const shut = new Set(shared("space-groups.folded") ?? []);
+  const f = LISTS.folders.find(x => x.id === fid);
+  return !!f && (shut.has(f.id) || (!!f.parent && shut.has(f.parent)));
+}
 export const nextAgentMode = () => setShared("agents-lists.sort", MODES[(MODES.indexOf(agentMode()) + 1) % MODES.length]);
 
 const rank = { blocked: 4, done: 3, working: 2, idle: 1 };
@@ -316,7 +327,10 @@ export class AgentList {
       || this.changed[b.agent.address].at - this.changed[a.agent.address].at
       || b.agent.seq - a.agent.seq);
     const pinned = top.filter(item => item.agent.pinned);
-    const rest = top.filter(item => !item.agent.pinned);
+    // Only open lists: agents of spaces in a folded list leave the panel; one line at the end counts them.
+    const hidden = onlyOpen() ? top.filter(item => !item.agent.pinned && inFoldedList(item.agent.space)) : [];
+    const hiddenSet = new Set(hidden);
+    const rest = top.filter(item => !item.agent.pinned && !hiddenSet.has(item));
 
     const ordered = [...pinned, ...rest];
     setAgentOrder(ordered.map(({ agent }) => agent.address));
@@ -366,7 +380,16 @@ export class AgentList {
     // A folded list hides everything nested under it.
     let hideBelow = Infinity;
     const saveFolds = () => { if (this.persist) localStorage.setItem("agents.folded", JSON.stringify([...this.folded])); };
-    return groups.flatMap(({ id, label, members, state, depth = 0, kind, plain }) => {
+    const tail = !hidden.length ? [] : (() => {
+      const need = hidden.filter(({ agent }) => agent.status === "blocked").length;
+      return [h_flex().id("agents-hidden-folded").mt(6).h(24).px(8).gap(6).flex_none().items_center().rounded(7).text_size(11.5)
+        .text_color(t.dim).cursor_pointer().hover(s => s.bg(t.hover).text_color(t.foreground))
+        .tooltip("Agents in lists folded in the Spaces sidebar. Click to show them (turns the filter off).")
+        .on_click((_e, cx) => { toggleOnlyOpen(); cx.notify(); })
+        .child(`${hidden.length} agent${hidden.length === 1 ? "" : "s"} in folded lists`)
+        .when(need > 0, el => el.child(div().text_color(t.blocked).child(`· ${need} need${need === 1 ? "s" : ""} you`)))];
+    })();
+    return [...groups.flatMap(({ id, label, members, state, depth = 0, kind, plain }) => {
       if (depth > hideBelow) return [];
       hideBelow = Infinity;
       const idle = state === "idle";
@@ -404,6 +427,6 @@ export class AgentList {
         return [this.row(t, a, titles.get(a.address), kids, now, byPriority, folded, forced),
           ...(folded ? [] : kids.map(k => this.subRow(t, a.address, k, shown, listed, byPriority)))].map(r => indent ? r.ml(indent) : r);
       }) : [])];
-    });
+    }), ...tail];
   }
 }
