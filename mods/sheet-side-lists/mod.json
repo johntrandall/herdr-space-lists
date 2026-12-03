@@ -1,0 +1,9 @@
+{
+  "place": "none",
+  "title": "Sidebar sheet (agents by list)",
+  "cloned_from": {
+    "name": "sheet-side",
+    "herdr_app": "0.1.20",
+    "installed_json_hashes": { "agents.js": "e7ab650aab117305", "main.js": "40445c42b0aca970", "menus.js": "4bfcfb749a5ebf8c", "mod.json": "433fbf9dfa3e359a", "sidebar.js": "b919a71e3a9eccdf", "spaces.js": "6eed92c42fc13e47" }
+  }
+}
