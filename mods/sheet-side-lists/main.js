@@ -136,16 +136,26 @@ export default class SheetSide extends View {
     const SHORT = { lists: "By list", grouped: "By space", priority: "Priority" };
     const sort = h_flex().id("sheet-agent-sort").h(24).px(6).gap(4).flex_none().items_center().rounded(7)
       .text_size(11.5).text_color(t.dim).hover(s => s.bg(t.hover).text_color(t.foreground)).cursor_pointer()
-      .tooltip(`Agents: ${MODE_LABEL[mode]}${filtered ? ", only lists open above" : ", all lists"}. Click to change.`)
+      .tooltip(`Group agents: ${MODE_LABEL[mode]}. Click to change.`)
       .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
-      .on_click(() => openOverlay({ mod: "sheet-side-lists", kind: "popup", width: 240, height: 230, props: { agentsMenu: true } }))
+      .on_click(() => openOverlay({ mod: "sheet-side-lists", kind: "popup", width: 240, height: 150, props: { agentsMenu: true } }))
       .child(icon(mode === "lists" ? "folder" : mode === "grouped" ? "layers" : "clock", 13))
       .child(div().child(SHORT[mode]))
-      .when(filtered, el => el.child(svg("mods/sheet-side-lists/icons/list-filter.svg").size(13).text_color(t.accent)))
       .child(icon("chevron-down", 11));
-    const filter = div();
+    // The filter, its own button: names what it shows, highlighted while it filters.
+    const filter = h_flex().id("sheet-agent-filter").h(24).px(6).gap(4).flex_none().items_center().rounded(7)
+      .text_size(11.5).cursor_pointer()
+      .when(filtered, el => el.bg(t.selected).text_color(t.accent))
+      .when(!filtered, el => el.text_color(t.dim))
+      .hover(st => st.bg(t.hover).text_color(t.foreground))
+      .tooltip(filtered ? "Showing agents only in lists open in the Spaces sidebar above. Click to show all lists."
+        : "Showing agents in all lists. Click to show only lists open in the Spaces sidebar above.")
+      .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+      .on_click((_e, cx) => { toggleOnlyOpen(); cx.notify(); })
+      .child(svg("mods/sheet-side-lists/icons/list-filter.svg").size(13))
+      .child(div().child(filtered ? "Open lists" : "All lists"));
     return v_flex().size_full().min_h(0).text_size(13)
-      .when(!narrow, el => el.child(this.heading(t, this.agentsTitle(t)).mx(8).mt(6).child(sort)))
+      .when(!narrow, el => el.child(this.heading(t, this.agentsTitle(t)).mx(8).mt(6).child(filter).child(sort)))
       .when(!narrow && agents().length === 0, el => el.child(div().px(16).text_size(12).line_height("18px").text_color(t.dim)
         .tooltip("Older versions and agents inside tmux may not report it.")
         .child("Agents show up here once they report their status.")))
@@ -169,10 +179,7 @@ export default class SheetSide extends View {
       .child(title("Group agents"))
       .child(item("lists", icon("folder", 14), "By list", mode === "lists", () => setAgentMode("lists")))
       .child(item("grouped", icon("layers", 14), "By space", mode === "grouped", () => setAgentMode("grouped")))
-      .child(item("priority", icon("clock", 14), "By priority (no groups)", mode === "priority", () => setAgentMode("priority")))
-      .child(div().h(1).mx(8).my(4).bg(t.border))
-      .child(title("Show"))
-      .child(item("only-open", svg("mods/sheet-side-lists/icons/list-filter.svg").size(14), "Only lists open above", filtered, () => toggleOnlyOpen()));
+      .child(item("priority", icon("clock", 14), "By priority (no groups)", mode === "priority", () => setAgentMode("priority")));
   }
 
   render() {
