@@ -444,9 +444,13 @@ export class AgentList {
         .when(!open && !byPriority && top && top !== "idle", el => el.child(mark(t, top, true)))
         .when(!open, el => el.child(svg("mods/workspace-chrome/chevron-right.svg").size(13).text_color(t.dim)));
       const choices = helperChoices();
-      if (!leaf) return [header];
+      // A hairline above each outermost group (as the classic TUI sidebar draws its groups),
+      // none between inner groups; not above the first group.
+      const rule = depth === 0 && !noHeader && groups.indexOf(groups.find(g => g.id === id)) > 0
+        ? [div().id(`agent-rule-${id}`).h(1).flex_none().mx(8).mt(8).bg(t.border)] : [];
+      if (!leaf) return [...rule, header];
       const indent = depth > 0 ? depth * 14 : 0;
-      return [...(noHeader ? [] : [header]), ...(open || noHeader ? members.flatMap(({ agent: a }) => {
+      return [...rule, ...(noHeader ? [] : [header]), ...(open || noHeader ? members.flatMap(({ agent: a }) => {
         const kids = helpers.get(a.address);
         const forced = kids.some(k => k.status === "blocked");
         // Until the person chooses, the layout's option decides; a helper that needs you always shows.
