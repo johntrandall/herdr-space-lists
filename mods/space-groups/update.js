@@ -43,6 +43,10 @@ async function installKind() {
 // { current, latest, kind, target, notes } when a newer release exists.
 export async function checkForUpdate({ force = false } = {}) {
   if (checking()) return null;
+  // John's fork: no upstream update checks or Update button. Installing an upstream
+  // release would replace this folder and drop our features; we merge upstream into
+  // ~/dev/herdr-space-lists `deployed` instead (see the header of main.js).
+  return null;
   const state = await readState();
   if (state.off) return null;
   const current = await installedVersion();
