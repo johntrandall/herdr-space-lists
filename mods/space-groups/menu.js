@@ -8,7 +8,7 @@ import { v_flex, h_flex, InputState, Input } from "gpui-base";
 import { run, props, closeOverlay, openOverlay, theme, spaces, exec, notify } from "herdr";
 import {
   folders, folderOf, isPinned, togglePin, assign, deleteFolder, newFolder, renameFolder,
-  placeOf, openInFileManager, fileManagerName,
+  placeOf, openInFileManager, fileManagerName, moveFolder,
 } from "./store.js";
 
 const ICON = (name) => `mods/space-groups/icons/${name}.svg`;
@@ -83,6 +83,8 @@ function folderItems(id) {
   if (!f) return [];
   return [
     { label: "Rename list…", icon: "square-pen", act: () => prompt({ action: "rename-folder", id, value: f.name }) },
+    ...(folders()[0]?.id !== id ? [{ label: "Move list up", icon: "chevron-left", act: () => moveFolder(id, -1) }] : []),
+    ...(folders().at(-1)?.id !== id ? [{ label: "Move list down", icon: "chevron-right", act: () => moveFolder(id, 1) }] : []),
     { label: "Delete list", icon: "x", rule: true, act: () => deleteFolder(id) },
   ];
 }
