@@ -24,7 +24,7 @@
 
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, ScrollHandle } from "gpui-base";
-import { settings, spaces, machines, panes, run, openOverlay, exec, hc, theme, shared, setShared, watchFolder, window, layout, props, checking, notify } from "herdr";
+import { spaces, machines, panes, run, openOverlay, exec, hc, theme, shared, setShared, watchFolder, window, layout, props, checking, notify } from "herdr";
 import { pins, folders, topFolders, childrenOf, assignments, folded, hidden, hideUnlisted, toggleFolded, togglePin, assign, isPinned, prune, moveToSection, loadLists, watchLists, placeFolder } from "./store.js";
 import { Menu, Prompt } from "./menu.js";
 import { checkForUpdate, installVersion, openLink, skipVersion, stopChecking } from "./update.js";
@@ -67,12 +67,9 @@ const RAIL_CELL = 32;
 // stays readable instead of turning into an ellipsis next to a long branch.
 const SIDE_MIN = 48;
 const railCell = (el) => h_flex().flex_none().justify_center().child(el);
-// List-header counts sit in fixed monospace columns so they line up from list to list and under
-// the legend: 3-character number columns, 1-character slashes, a thin bar between the two sets.
-const COUNT_SIZE = 10.5;
-const CH = Math.ceil(COUNT_SIZE * 0.6);
-const NUM_W = CH * 3 + 1, SLASH_W = CH;
-const mono = () => settings().font_family ?? "JetBrains Mono";
+// List-header counts (design R6): two fixed-width, right-aligned groups split by a thin bar, so
+// the bar and both groups line up from list to list and under the legend; numbers keep close slashes.
+const SPACES_W = 34, TERMS_W = 80;
 const where = (s, ps) => JSON.stringify([s.machine ?? null, place(s, ps)]);
 const base = (path) => path.replace(/\/+$/, "").split("/").pop();
 // A repo's name from its git folder: the folder holding .git, a bare repo's own
@@ -521,41 +518,41 @@ class Spaces {
       return railCell(head.w(RAIL_CELL).justify_center().tooltip(`${title} (${live} live of ${count} spaces; terminals: ${tabs.live} live, ${tabs.parked} parked, ${tabs.other} other, ${tabs.total} in all)${shut ? " · folded" : ""}`)
         .child(svg(ICON(lit ? `${icon}-filled` : icon)).size(13).flex_none().text_color(lit ?? (shut ? t.dim : t.muted))));
     }
-    // Design F6: spaces live/total, then terminals live/parked/other/total. A zero is faded in place.
-    const col = (v, color, show = true) => div().flex_none().w(NUM_W).text_right().text_color(color)
-      .when(show && !v, (el) => el.opacity(0.45)).child(show ? String(v) : "");
-    const slash = (show = true) => div().flex_none().w(SLASH_W).text_center().text_color(t.dim).opacity(0.45).child(show ? "/" : "");
+    // Spaces live/total | terminals live/parked/other/total. A zero is faded in place.
+    const n = (v, color) => div().text_color(color).when(!v, (el) => el.opacity(0.45)).child(String(v));
+    const slash = () => div().text_color(t.dim).opacity(0.45).child("/");
     const has = tabs.total > 0;
     return head.px(8)
       .when(depth > 0, (el) => el.ml(14))
       .child(svg(ICON(lit ? `${icon}-filled` : icon)).size(13).flex_none().when(lit, (el) => el.text_color(lit)))
       .child(div().flex_1().min_w(0).truncate().when(tabs.live > 0, (el) => el.text_color(t.foreground)).child(title))
-      .child(h_flex().id(`sg-live-${key}`).flex_none().font_family(mono()).text_size(COUNT_SIZE)
+      .child(h_flex().id(`sg-live-${key}`).flex_none().w(SPACES_W).justify_end()
         .tooltip(`Spaces: ${live} live (working, blocked or done) of ${count}`)
-        .child(col(live, live ? t.accent : t.dim)).child(slash()).child(col(count, t.dim)))
+        .child(n(live, t.accent)).child(slash()).child(div().text_color(t.dim).child(String(count))))
       .child(div().flex_none().w(1).h(11).bg(t.border))
-      .child(h_flex().id(`sg-terms-${key}`).flex_none().font_family(mono()).text_size(COUNT_SIZE)
-        .tooltip(has ? `Terminals: ${tabs.live} live agents (working, blocked, done or idle), ${tabs.parked} parked (claude-park), ${tabs.other} other programs, ${tabs.total} in all (${tabs.total - tabs.live - tabs.parked - tabs.other} shells)` : "No terminals")
-        .child(col(tabs.live, t.accent, has)).child(slash(has))
-        .child(col(tabs.parked, t.muted, has)).child(slash(has))
-        .child(col(tabs.other, t.dim, has)).child(slash(has))
-        .child(col(tabs.total, t.dim, has)))
+      .child(h_flex().id(`sg-terms-${key}`).flex_none().w(TERMS_W).justify_end()
+        .tooltip(has ? `Terminals: ${tabs.live} live agents (working, blocked, done or idle), ${tabs.parked} parked (claude-park), ${tabs.other} other programs, ${tabs.total - tabs.live - tabs.parked - tabs.other} shells (${tabs.total} in all)` : "No terminals")
+        .when(has, (el) => el.child(n(tabs.live, t.accent)).child(slash())
+          .child(n(tabs.parked, t.muted)).child(slash())
+          .child(n(tabs.other, t.dim)).child(slash())
+          .child(div().text_color(t.dim).child(String(tabs.total)))))
       .child(svg(ICON(`chevron-${shut ? "right" : "down"}`)).size(11).flex_none());
   }
 
   legend(t) {
-    // Same columns as the list headers (sectionHead): captions on top, column labels under them.
-    const lab = (txt, color) => div().flex_none().w(NUM_W).text_right().text_color(color).child(txt);
-    const sl = () => div().flex_none().w(SLASH_W).text_center().text_color(t.dim).opacity(0.45).child("/");
-    const group = (id, caption, cols) => v_flex().id(id).flex_none().items_end()
+    // Over the list headers' two groups (sectionHead): captions on top, symbols under them.
+    // ▶ live (play), ⏸ parked (pause: Enter resumes it), >_ other programs, ∑ all terminals.
+    const ic = (name, color) => svg(ICON(name)).size(9).flex_none().text_color(color);
+    const sl = () => div().text_color(t.dim).opacity(0.45).child("/");
+    const sum = () => div().text_color(t.dim).child("∑");
+    const group = (id, w, caption, marks) => v_flex().id(id).flex_none().w(w).items_end()
       .child(div().text_size(9).text_color(t.dim).opacity(0.7).child(caption))
-      .child(h_flex().font_family(mono()).text_size(COUNT_SIZE).children(cols));
+      .child(h_flex().items_center().text_size(10).children(marks));
     return h_flex().id("sg-legend").flex_none().justify_end().items_end().gap(7).pr(34).pb(3)
-      .tooltip("List headers: live spaces / all spaces (live = an agent working, blocked or done), then terminals: live agents (working, blocked, done or idle) / parked Claude stubs / other programs / all terminals, shells included")
-      .child(group("sg-legend-spaces", "spaces", [lab("liv", t.accent), sl(), lab("∑", t.dim)]))
+      .tooltip("List headers: live spaces / all spaces (live = an agent working, blocked or done) | terminals: ▶ live agents (working, blocked, done or idle) / ⏸ parked Claude stubs / >_ other programs / ∑ all terminals, shells included")
+      .child(group("sg-legend-spaces", SPACES_W, "spaces", [ic("play", t.accent), sl(), sum()]))
       .child(div().flex_none().w(1).h(11).mb(1).bg(t.border))
-      .child(group("sg-legend-terms", "terminals", [lab("liv", t.accent), sl(), lab("prk", t.muted), sl(),
-        lab("oth", t.dim), sl(), lab("∑", t.dim)]));
+      .child(group("sg-legend-terms", TERMS_W, "terminals", [ic("play", t.accent), sl(), ic("pause", t.muted), sl(), ic("terminal", t.dim), sl(), sum()]));
   }
 
   // Pinned first, then each folder, then the spaces in no folder (Herdr's own list).
