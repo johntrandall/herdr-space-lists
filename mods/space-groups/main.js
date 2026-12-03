@@ -186,6 +186,9 @@ class Spaces {
       for (const state of Object.values(this.reconnecting)) state.busy = false;
     } catch { this.reconnecting = {}; }
     try { this.folded = new Set(JSON.parse(localStorage.getItem("machines.folded") ?? "[]")); } catch { this.folded = new Set(); }
+    // What a space row shows beside its name (round 10 toggle): "numbers" (its terminal counts),
+    // "folder" (its folder and git branch, as Herdr shows), or "both" (two lines). Per window.
+    this.rowMode = ["numbers", "folder", "both"].includes(localStorage.getItem("rows.mode")) ? localStorage.getItem("rows.mode") : "folder";
     this.refreshMachines(cx);
     cx.timer.every(15000, cx => this.refreshMachines(cx));
     // Refresh only when the refs could have changed (see `due`).
@@ -525,7 +528,7 @@ class Spaces {
     return head.px(8)
       .when(depth > 0, (el) => el.ml(14))
       .child(svg(ICON(lit ? `${icon}-filled` : icon)).size(13).flex_none().when(lit, (el) => el.text_color(lit)))
-      .child(div().flex_1().min_w(0).truncate().when(tabs.live > 0, (el) => el.text_color(t.foreground)).child(title))
+      .child(div().flex_1().min_w(0).truncate().text_size(13).when(tabs.live > 0, (el) => el.text_color(t.foreground)).child(title))
       .child(h_flex().id(`sg-live-${key}`).flex_none().w(SPACES_W).justify_end()
         .tooltip(`Spaces: ${live} live (working, blocked or done) of ${count}`)
         .child(n(live, t.accent)).child(slash()).child(div().text_color(t.dim).child(String(count))))
@@ -572,6 +575,7 @@ class Spaces {
     // A folded section still shows its active space (switched to from Agents, the
     // picker or a key), so the space you are in is always in view.
     const byTab = tabPanes(this.ps ?? panes());
+    this.byTab = byTab;
     const head = (key, title, icon, counted, depth) => {
       const live = counted.filter((r) => LIVE.has(r.w.status)).length;
       pre.push(this.sectionHead(key, title, icon, counted.length, live, terminalCounts(counted, byTab), t, collapsed, depth));
@@ -785,7 +789,7 @@ class Spaces {
       .id(`space-${w.id}`)
       .px(8)
       .when(indent > 0, (el) => el.pl(8 + indent))
-      .h(rowHeight({ tree }))
+      .h(this.rowMode === "both" ? 42 : rowHeight({ tree }))
       .flex_none()
       .justify_center()
       .rounded(8)
@@ -837,15 +841,62 @@ class Spaces {
         cx.notify();
       })
       .on_mouse_down("right", (_e, cx) => { cx.stop_propagation(); this.menu(w); })
-      .child(
-        h_flex()
-          .gap(9)
-          .items_center()
-          .when(Boolean(tree), el => el.pl(22).child(svg("mods/space-groups/icons/branch.svg").size(13).flex_none().text_color(t.dim)))
-          .when(!tree, el => el.child(h_flex().size(18).flex_none().rounded(5).bg(fill).items_center().justify_center().text_size(10.5).font_bold().text_color("#ffffff").child(spaceAvatar(w.name))))
-          .child(div().flex_initial().min_w(SIDE_MIN).truncate().text_color(t.foreground).child(w.name))
-          .child(g ? this.gitTail(g, tree, w.name, t) : div().flex_1()),
-      );
+      .child(this.rowBody(w, g, tree, fill, t));
+  }
+
+  // A space row's content for the toggle's mode. The name is never what gives way: in "folder" the
+  // folder shrinks first; in "numbers" the counts have a fixed slot; in "both" the name has a line
+  // to itself. The counts slot lines up under the list header's terminals group (TERMS_W, then the
+  // header's 7 px gap and 11 px chevron: 9 here after the row's 9 px gap).
+  rowBody(w, g, tree, fill, t) {
+    const mode = this.rowMode;
+    const lead = (el) => el
+      .when(Boolean(tree), el => el.pl(22).child(svg("mods/space-groups/icons/branch.svg").size(13).flex_none().text_color(t.dim)))
+      .when(!tree, el => el.child(h_flex().size(18).flex_none().rounded(5).bg(fill).items_center().justify_center().text_size(10.5).font_bold().text_color("#ffffff").child(spaceAvatar(w.name))));
+    const c = terminalCounts([{ w }], this.byTab ?? new Map());
+    const n = (v, color) => div().text_color(color).when(!v, (el) => el.opacity(0.45)).child(String(v));
+    const slash = () => div().text_color(t.dim).opacity(0.45).child("/");
+    const counts = (size) => h_flex().id(`sg-row-terms-${w.id}`).flex_none().w(TERMS_W).justify_end().text_size(size)
+      .tooltip(c.total ? `Terminals: ${c.live} live agents, ${c.parked} parked, ${c.other} other programs, ${c.total - c.live - c.parked - c.other} shells (${c.total} in all)` : "No terminals")
+      .when(c.total > 0, (el) => el.child(n(c.live, t.accent)).child(slash()).child(n(c.parked, t.muted)).child(slash())
+        .child(n(c.other, t.dim)).child(slash()).child(div().text_color(t.dim).child(String(c.total))))
+    ;
+    const countsRow = (size) => h_flex().flex_none().items_center().child(counts(size)).child(div().flex_none().w(9));
+    const tail = () => (g ? this.gitTail(g, tree, w.name, t) : div().flex_1());
+    if (mode === "numbers") return lead(h_flex().gap(9).items_center())
+      .child(div().flex_1().min_w(0).truncate().text_color(t.foreground).child(w.name))
+      .child(countsRow(11.5));
+    if (mode === "both") return lead(h_flex().gap(9).items_start())
+      .child(v_flex().flex_1().min_w(0).gap(1)
+        .child(div().min_w(0).truncate().text_color(t.foreground).child(w.name))
+        .child(h_flex().items_center().gap(7).text_size(11)
+          .child(g ? this.gitTail(g, tree, w.name, t).justify_start() : div().flex_1())
+          .child(countsRow(11))));
+    return lead(h_flex().gap(9).items_center().overflow_hidden())
+      .child(div().flex_shrink_0().text_color(t.foreground).child(w.name))
+      .child(tail().min_w(0));
+  }
+
+  setRowMode(mode, cx) {
+    this.rowMode = mode;
+    localStorage.setItem("rows.mode", mode);
+    cx.notify();
+  }
+
+  // The toggle beside the Spaces title: numbers | folder | both.
+  rowToggle(t) {
+    const cell = (mode, icon, tip) => div().id(`sg-mode-${mode}`).w(22).h(18).flex_none().flex().items_center().justify_center()
+      .cursor_pointer().tooltip(tip)
+      .when(this.rowMode === mode, (el) => el.bg(t.selected).text_color(t.foreground))
+      .when(this.rowMode !== mode, (el) => el.hover((st) => st.bg(t.hover).text_color(t.foreground)))
+      .on_click((_e, cx) => this.setRowMode(mode, cx))
+      .child(svg(ICON(icon)).size(11));
+    return h_flex().id("sg-mode").flex_none().mr(4).rounded(5).border_1().border_color(t.border).overflow_hidden()
+      .child(cell("numbers", "hash", "Space rows: terminal counts"))
+      .child(div().w(1).h(18).bg(t.border))
+      .child(cell("folder", "folder", "Space rows: folder and git branch"))
+      .child(div().w(1).h(18).bg(t.border))
+      .child(cell("both", "rows-2", "Space rows: both, on two lines"));
   }
 
   compact({ w, i }, t) {
@@ -892,6 +943,7 @@ class Spaces {
       .child(h_flex().h(31).pl(16).pr(10).items_center().justify_between().text_size(11.5).text_color(t.dim)
         .when(collapsed, el => el.pl(0).pr(0).justify_center())
         .when(!collapsed, el => el.child(div().flex_1().child("Spaces")))
+        .when(!collapsed, el => el.child(this.rowToggle(t)))
         .when(!collapsed, el => el.child(div().id("sg-folder-new").size(26).flex_none().flex().items_center().justify_center().rounded(6)
           .tooltip("New list").hover(s => s.bg(t.hover).text_color(t.foreground))
           .on_click(() => openOverlay({ mod: "space-groups", kind: "dialog", width: 380, props: { role: "prompt", action: "new-folder" } }))
@@ -901,6 +953,8 @@ class Spaces {
       // Legend for the list-header counts (design F6), right-aligned over their columns:
       // spaces live/∑, then terminals live/parked/other/∑, each with a caption under it.
       .when(!collapsed, el => el.child(this.legend(t)))
+      // A rule between the sidebar's header (title, toggle, legend) and the lists.
+      .when(!collapsed, el => el.child(div().id("sg-header-rule").flex_none().h(1).mx(16).mt(2).mb(4).bg(t.border)))
       // The rail has no room for it: it shows when the sidebar is wide again.
       .when(!collapsed && Boolean(this.update), el => el.child(this.updateBanner(t)))
       .child(v_flex().flex_1().min_h(0).px(collapsed ? 0 : 8).pb(14).overflow_y_scrollbar().mode("always").track_scroll(this.scroll)
