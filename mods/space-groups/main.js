@@ -98,7 +98,9 @@ function spaceAvatar(name) {
 const LIVE = new Set(["working", "blocked", "done"]);
 // Terminals in a list's spaces, one bucket each (John 2026-12-03, design F6):
 // live   = an agent runs in it: it reports any status (working, blocked, done or idle) or is an agent program;
-// parked = a parked Claude stub (`claude-park stub`, a Python script: Herdr names the program after it);
+// parked = a parked Claude stub (`claude-park stub`). macOS framework Python runs as "Python", which Herdr
+//          does not look through, so ~/.config/herdr-app/programs.json lists "Python" as an interpreter and
+//          adds a "claude-park" entry; without it every stub reads as program "python" and counts as other;
 // other  = any other program in front (btop, a dashboard, a server);
 // total  = every terminal, bare shells included. Mod panes are not terminals and do not count.
 const PARKED = /claude-park/i;
@@ -107,7 +109,7 @@ function terminalCounts(rows, byTab) {
   for (const r of rows) for (const tb of r.w.tabs ?? []) for (const p of byTab.get(tb.id) ?? []) {
     c.total++;
     const prog = p.program ?? {};
-    if (p.status || prog.agent) c.live++;
+    if (p.status || prog.agent || prog.key === "claude") c.live++;
     else if (PARKED.test(prog.key ?? "") || PARKED.test(prog.name ?? "")) c.parked++;
     else if (!prog.shell) c.other++;
   }
@@ -856,6 +858,16 @@ class Spaces {
       .child(h_flex().h(31).pl(16).pr(10).items_center().justify_between().text_size(11.5).text_color(t.dim)
         .when(collapsed, el => el.pl(0).pr(0).justify_center())
         .when(!collapsed, el => el.child(div().flex_1().child("Spaces")))
+        // Legend for the terminal counts on each list header (design F6).
+        .when(!collapsed, el => el.child(h_flex().id("sg-legend").flex_none().mr(4).text_size(10)
+          .tooltip("Each list header: live/total spaces, then its terminals: live agents (working, blocked, done or idle) / parked Claude stubs / other programs / all terminals, shells included")
+          .child(div().text_color(t.accent).child("live"))
+          .child(div().text_color(t.dim).opacity(0.45).child("/"))
+          .child(div().text_color(t.muted).child("parked"))
+          .child(div().text_color(t.dim).opacity(0.45).child("/"))
+          .child(div().text_color(t.dim).child("other"))
+          .child(div().text_color(t.dim).opacity(0.45).child("/"))
+          .child(div().text_color(t.dim).child("∑"))))
         .when(!collapsed, el => el.child(div().id("sg-folder-new").size(26).flex_none().flex().items_center().justify_center().rounded(6)
           .tooltip("New list").hover(s => s.bg(t.hover).text_color(t.foreground))
           .on_click(() => openOverlay({ mod: "space-groups", kind: "dialog", width: 380, props: { role: "prompt", action: "new-folder" } }))
