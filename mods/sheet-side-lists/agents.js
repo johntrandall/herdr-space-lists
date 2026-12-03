@@ -16,11 +16,17 @@ async function loadLists() {
   const text = await readTextFile(`${LISTS_DIR}/lists.json`).catch(() => null);
   try { const v = JSON.parse(text ?? "null"); LISTS = { folders: Array.isArray(v?.folders) ? v.folders : [], assign: v?.assign ?? {} }; } catch {}
 }
-// The view: priority, grouped by space, or grouped by list (default). Its own key, so the
-// stock panel's "agents.sort" is left alone.
-export const MODES = ["lists", "grouped", "priority"];
-export const MODE_LABEL = { lists: "by list, then space", grouped: "by space", priority: "by priority (no groups)" };
-export const agentMode = () => MODES.includes(shared("agents-lists.sort")) ? shared("agents-lists.sort") : "lists";
+// Two levels of grouping (John 2026-12-03, round 12 option 1): an outer and an inner grouping,
+// each List › space, Space, Status or None. Shared state of this window, own keys (the stock
+// panel's "agents.sort" is left alone). Agents in the innermost group go most urgent first.
+export const GROUP_LABEL = { lists: "List › space", space: "Space", status: "Status", none: "None" };
+export const OUTERS = ["lists", "space", "status", "none"];
+export const INNERS = { lists: ["none", "status"], space: ["none", "status"], status: ["none", "lists", "space"], none: ["none"] };
+export const outerGroup = () => OUTERS.includes(shared("agents-lists.outer")) ? shared("agents-lists.outer") : "lists";
+export const innerGroup = () => INNERS[outerGroup()].includes(shared("agents-lists.inner")) ? shared("agents-lists.inner") : "none";
+export const setOuterGroup = v => setShared("agents-lists.outer", v);
+export const setInnerGroup = v => setShared("agents-lists.inner", v);
+const LEVELS = { lists: ["lists"], space: ["space"], status: ["status"], none: [] };
 // "Only open lists": hide agents whose space is in a list folded in this window's Spaces
 // sidebar (Space Lists keeps the folded list ids in shared "space-groups.folded"). Per window.
 // Shared state (this window), so the view menu's popup and the panel see the same value.
@@ -33,13 +39,11 @@ function inFoldedList(spaceId) {
   const f = LISTS.folders.find(x => x.id === fid);
   return !!f && (shut.has(f.id) || (!!f.parent && shut.has(f.parent)));
 }
-export const setAgentMode = (m) => setShared("agents-lists.sort", m);
-export const nextAgentMode = () => setShared("agents-lists.sort", MODES[(MODES.indexOf(agentMode()) + 1) % MODES.length]);
 
 const rank = { blocked: 4, done: 3, working: 2, idle: 1 };
 const urgency = status => rank[status] ?? 0;
 const sections = { blocked: "Needs you", done: "Done", working: "Working", idle: "Idle" };
-export const groupedBySpace = () => agentMode() !== "priority";
+export const groupedBySpace = () => outerGroup() !== "status" && outerGroup() !== "none";
 
 // Keep the same title rules as the shipped Agents list.
 const clean = s => (s ?? "").replace(/^(?:\[ [!.] \] |[✋⏳]\uFE0F?(?=\s)|(?!(?:\p{Emoji}\uFE0F|[#*]\u20E3))[^\p{L}\p{N}\p{Ps}\p{Pi}\p{Emoji_Presentation}])+/u, "").trim();
@@ -324,8 +328,10 @@ export class AgentList {
     const now = Date.now();
     this.track(list, now);
     const top = list.filter(a => rail || a.pinned || !nested.has(a.address)).map(a => ({ agent: a, state: status(a) }));
-    const byPriority = !groupedBySpace();
-    if (byPriority) top.sort((a, b) => urgency(b.state) - urgency(a.state)
+    const levels = [...LEVELS[outerGroup()], ...LEVELS[innerGroup()]];
+    // No space level anywhere: rows name their space themselves (as the stock Priority view).
+    const byPriority = !levels.includes("space") && !levels.includes("lists");
+    top.sort((a, b) => urgency(b.state) - urgency(a.state)
       || this.changed[b.agent.address].at - this.changed[a.agent.address].at
       || b.agent.seq - a.agent.seq);
     const pinned = top.filter(item => item.agent.pinned);
@@ -346,39 +352,60 @@ export class AgentList {
     const titles = labelsFor(ordered.map(({ agent }) => agent));
     const shown = focused()?.agent;
     const groups = pinned.length ? [{ id: "pinned", label: "Pinned", members: pinned }] : [];
-    const byLists = agentMode() === "lists";
-    if (byLists) {
-      // List -> sub-list -> space -> agent. A list group counts every agent under it; only
-      // space groups hold rows. Spaces in no list go under "Other spaces".
-      const folders = LISTS.folders, assign = LISTS.assign ?? {};
-      const known = new Set(folders.map(f => f.id));
-      const kidsOf = id => folders.filter(f => f.parent === id);
-      const bySpace = new Map();
-      for (const item of rest) { const sp = item.agent.space; if (!bySpace.has(sp)) bySpace.set(sp, []); bySpace.get(sp).push(item); }
-      const spacesIn = fid => [...bySpace.keys()].filter(sp => assign[sp] === fid);
-      const under = fid => [...spacesIn(fid), ...kidsOf(fid).flatMap(k => spacesIn(k.id))].flatMap(sp => bySpace.get(sp));
-      const addSpace = (sp, depth) => groups.push({ id: `space-${sp}`, label: bySpace.get(sp)[0].agent.space_name, members: bySpace.get(sp), state: null, depth, kind: "space" });
-      const addList = (f, depth) => {
-        const members = under(f.id);
-        if (!members.length) return;
-        groups.push({ id: `list-${f.id}`, label: f.name, members, state: null, depth, kind: "list" });
-        for (const sp of spacesIn(f.id)) addSpace(sp, depth + 1);
-        for (const k of kidsOf(f.id)) addList(k, depth + 1);
-      };
-      for (const f of folders.filter(f => !f.parent || !known.has(f.parent))) addList(f, 0);
-      const loose = [...bySpace.keys()].filter(sp => !known.has(assign[sp]));
-      if (loose.length) {
-        groups.push({ id: "list-other", label: "Other spaces", members: loose.flatMap(sp => bySpace.get(sp)), state: null, depth: 0, kind: "list", plain: true });
-        for (const sp of loose) addSpace(sp, 1);
+    // Groups, outermost first, each { id, label, members, state, depth, kind, leaf }; only leaf
+    // groups (the innermost) list agent rows. "lists" is the Space Lists tree: list, its
+    // sub-lists, and the spaces in them; spaces in no list go under "Other spaces".
+    const folders = LISTS.folders, assign = LISTS.assign ?? {};
+    const known = new Set(folders.map(f => f.id));
+    const kidsOf = id => folders.filter(f => f.parent === id);
+    const spaceRank = new Map(spaces().map((sp, i) => [sp.id, i]));
+    const bySpaceOf = items => {
+      const m = new Map();
+      for (const item of items) { const sp = item.agent.space; if (!m.has(sp)) m.set(sp, []); m.get(sp).push(item); }
+      return new Map([...m].sort((x, y) => (spaceRank.get(x[0]) ?? 1e9) - (spaceRank.get(y[0]) ?? 1e9)));
+    };
+    const STATUS_ORDER = ["blocked", "done", "working", "idle"];
+    const emit = (items, rem, depth, prefix) => {
+      if (!rem.length) return;
+      const [level, ...more] = rem, leaf = !more.length;
+      if (level === "status") {
+        for (const st of STATUS_ORDER) {
+          const members = items.filter(item => (item.state ?? "idle") === st);
+          if (!members.length) continue;
+          groups.push({ id: `${prefix}status-${st}`, label: sections[st], members, state: st, depth, kind: "status", leaf });
+          emit(members, more, depth + 1, `${prefix}${st}/`);
+        }
+      } else if (level === "space") {
+        for (const [sp, members] of bySpaceOf(items)) {
+          groups.push({ id: `${prefix}space-${sp}`, label: members[0].agent.space_name, members, state: null, depth, kind: "space", leaf });
+          emit(members, more, depth + 1, `${prefix}${sp}/`);
+        }
+      } else if (level === "lists") {
+        const bySpace = bySpaceOf(items);
+        const spacesIn = fid => [...bySpace.keys()].filter(sp => assign[sp] === fid);
+        const under = fid => [...spacesIn(fid), ...kidsOf(fid).flatMap(k => spacesIn(k.id))].flatMap(sp => bySpace.get(sp));
+        const space = (sp, d) => {
+          groups.push({ id: `${prefix}space-${sp}`, label: bySpace.get(sp)[0].agent.space_name, members: bySpace.get(sp), state: null, depth: d, kind: "space", leaf });
+          emit(bySpace.get(sp), more, d + 1, `${prefix}${sp}/`);
+        };
+        const list = (f, d) => {
+          const members = under(f.id);
+          if (!members.length) return;
+          groups.push({ id: `${prefix}list-${f.id}`, label: f.name, members, state: null, depth: d, kind: "list", leaf: false });
+          for (const sp of spacesIn(f.id)) space(sp, d + 1);
+          for (const k of kidsOf(f.id)) list(k, d + 1);
+        };
+        for (const f of folders.filter(f => !f.parent || !known.has(f.parent))) list(f, depth);
+        const loose = [...bySpace.keys()].filter(sp => !known.has(assign[sp]));
+        if (loose.length) {
+          groups.push({ id: `${prefix}list-other`, label: "Other spaces", members: loose.flatMap(sp => bySpace.get(sp)), state: null, depth, kind: "list", plain: true, leaf: false });
+          for (const sp of loose) space(sp, depth + 1);
+        }
       }
-    }
-    for (const item of byLists ? [] : rest) {
-      const { agent, state } = item;
-      const section = state ?? "idle";
-      const id = byPriority ? `status-${section}` : `space-${agent.space}`;
-      if (groups.at(-1)?.id === id) groups.at(-1).members.push(item);
-      else groups.push({ id, label: byPriority ? sections[section] : agent.space_name, members: [item], state: byPriority ? section : null });
-    }
+    };
+    if (levels.length) emit(rest, levels, 0, "");
+    else if (rest.length) groups.push({ id: "flat", label: "", members: rest, state: null, depth: 0, kind: "flat", leaf: true, noHeader: true });
+    for (const g of groups) if (g.id === "pinned") Object.assign(g, { depth: 0, kind: "pinned", leaf: true });
     // A folded list hides everything nested under it.
     let hideBelow = Infinity;
     const saveFolds = () => { if (this.persist) localStorage.setItem("agents.folded", JSON.stringify([...this.folded])); };
@@ -391,37 +418,35 @@ export class AgentList {
         .child(`${hidden.length} agent${hidden.length === 1 ? "" : "s"} in folded lists`)
         .when(need > 0, el => el.child(div().text_color(t.blocked).child(`· ${need} need${need === 1 ? "s" : ""} you`)))];
     })();
-    return [...groups.flatMap(({ id, label, members, state, depth = 0, kind, plain }) => {
+    return [...groups.flatMap(({ id, label, members, state, depth = 0, kind, plain, leaf, noHeader }) => {
       if (depth > hideBelow) return [];
       hideBelow = Infinity;
       const idle = state === "idle";
-      const open = idle ? this.idleOpen : !this.folded.has(id);
+      const open = !this.folded.has(id);
       const top = members.reduce((top, { agent }) => urgency(agent.status) > urgency(top) ? agent.status : top, null);
-      if (kind === "list" && !open) hideBelow = depth;
+      if (!leaf && !open) hideBelow = depth;
       const busy = members.some(({ agent }) => agent.status !== "idle");
       const header = h_flex().id(`agent-section-${id}`).mt(4).h(26).px(8).gap(7).flex_none().items_center().text_size(11.5)
         .when(depth > 0, el => el.ml(depth * 14))
+        .when(kind === "status" && state !== "idle", el => el.child(mark(t, state, true)))
         .when(kind === "list" && !plain, el => el.child(svg("mods/space-groups/icons/folder.svg").size(13).flex_none().text_color(busy ? t.accent : t.dim)))
         .text_color(idle ? t.muted : t[state] ?? (kind === "list" ? t.muted : t.dim))
         .child(div().font_medium().truncate().when(kind === "list", el => el.text_size(12.5)).child(label))
-        .when(byPriority || byLists || !open, el => el.child(div().text_color(t.dim).child(String(members.length))))
+        .child(div().text_color(t.dim).child(String(members.length)))
         .rounded(7).hover(s => s.bg(t.hover)).cursor_pointer()
         .on_click((_e, cx) => {
-          if (idle) {
-            this.idleOpen = !open;
-            if (this.persist) localStorage.setItem("idle.open", String(this.idleOpen));
-          } else if (open) this.folded.add(id);
+          if (open) this.folded.add(id);
           else this.folded.delete(id);
           saveFolds();
           cx.notify();
         })
         .child(div().flex_1())
         .when(!open && !byPriority && top && top !== "idle", el => el.child(mark(t, top, true)))
-        .when(!open || idle, el => el.child(svg(`mods/workspace-chrome/chevron-${open ? "down" : "right"}.svg`).size(13).text_color(t.dim)));
+        .when(!open, el => el.child(svg("mods/workspace-chrome/chevron-right.svg").size(13).text_color(t.dim)));
       const choices = helperChoices();
-      if (kind === "list") return [header];
+      if (!leaf) return [header];
       const indent = depth > 0 ? depth * 14 : 0;
-      return [header, ...(open ? members.flatMap(({ agent: a }) => {
+      return [...(noHeader ? [] : [header]), ...(open || noHeader ? members.flatMap(({ agent: a }) => {
         const kids = helpers.get(a.address);
         const forced = kids.some(k => k.status === "blocked");
         // Until the person chooses, the layout's option decides; a helper that needs you always shows.
