@@ -1,6 +1,6 @@
 # Keeping John's fork current: upstream Space Lists and replaced stock panels
 
-**Start here.** This repo is John's fork of the Space Lists mod (upstream `AlexJoom/herdr-space-lists`, branch `main`). Our changes live on `feat/*` branches, merged into `deployed`, and `scripts/install-local.sh` installs `deployed` into the Herdr app. Two of our mods **replace a stock panel** that Herdr itself ships and updates. Herdr's updates go to its stock copy, not to ours, so we must look at them ourselves:
+**Start here.** This repo is John's fork of the Space Lists mod (upstream `AlexJoom/herdr-space-lists`, branch `main`; remote `origin`, never pushed to). John's public GitHub fork is https://github.com/johntrandall/herdr-space-lists (remote `johntrandall`, created 2026-12-03): push `deployed`, `feat/*` and `local/*` there after each change (`git push johntrandall deployed 'refs/heads/feat/*:refs/heads/feat/*'`). Our changes live on `feat/*` branches, merged into `deployed`, and `scripts/install-local.sh` installs `deployed` into the Herdr app. Two of our mods **replace a stock panel** that Herdr itself ships and updates. Herdr's updates go to its stock copy, not to ours, so we must look at them ourselves:
 
 | Our mod | Replaces stock mod | Where it is used | Baseline recorded in |
 |---|---|---|---|
