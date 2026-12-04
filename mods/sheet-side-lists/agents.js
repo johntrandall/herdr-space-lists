@@ -27,6 +27,11 @@ export const innerGroup = () => INNERS[outerGroup()].includes(shared("agents-lis
 export const setOuterGroup = v => setShared("agents-lists.outer", v);
 export const setInnerGroup = v => setShared("agents-lists.inner", v);
 const LEVELS = { lists: ["lists"], space: ["space"], status: ["status"], none: [] };
+// Order of agents inside the innermost group (John 2026-12-03: "add the other sorting options").
+export const SORT_LABEL = { urgency: "Urgency", recent: "Most recent", name: "Name" };
+export const SORTS = ["urgency", "recent", "name"];
+export const sortBy = () => SORTS.includes(shared("agents-lists.sortBy")) ? shared("agents-lists.sortBy") : "urgency";
+export const setSortBy = v => setShared("agents-lists.sortBy", v);
 // "Only open lists": hide agents whose space is in a list folded in this window's Spaces
 // sidebar (Space Lists keeps the folded list ids in shared "space-groups.folded"). Per window.
 // Shared state (this window), so the view menu's popup and the panel see the same value.
@@ -331,9 +336,12 @@ export class AgentList {
     const levels = [...LEVELS[outerGroup()], ...LEVELS[innerGroup()]];
     // No space level anywhere: rows name their space themselves (as the stock Priority view).
     const byPriority = !levels.includes("space") && !levels.includes("lists");
-    top.sort((a, b) => urgency(b.state) - urgency(a.state)
-      || this.changed[b.agent.address].at - this.changed[a.agent.address].at
-      || b.agent.seq - a.agent.seq);
+    const at = item => this.changed[item.agent.address]?.at ?? 0;
+    const nameOf = item => (item.agent.tab_name || item.agent.title || item.agent.space_name || "").toLowerCase();
+    const order = sortBy();
+    top.sort(order === "recent" ? (a, b) => at(b) - at(a) || b.agent.seq - a.agent.seq
+      : order === "name" ? (a, b) => nameOf(a).localeCompare(nameOf(b)) || at(b) - at(a)
+      : (a, b) => urgency(b.state) - urgency(a.state) || at(b) - at(a) || b.agent.seq - a.agent.seq);
     const pinned = top.filter(item => item.agent.pinned);
     // Only open lists: agents of spaces in a folded list leave the panel; one line at the end counts them.
     const hidden = onlyOpen() ? top.filter(item => !item.agent.pinned && inFoldedList(item.agent.space)) : [];
