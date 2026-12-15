@@ -280,7 +280,10 @@ export function prune() {
   if (!listsLoaded) return; // the shared lists file is not read yet: keep everything.
   const a = assignments();
   const folderIds = new Set(folders().map((f) => f.id));
-  const keep = ([s, f]) => ids.has(s) && folderIds.has(f);
+  // Keep the assignment of a space that is not here now: on a new Mac, or after a restore, the
+  // spaces come back later with the same ids, and dropping them emptied every list (2026-12-13).
+  // Only the assignment to a deleted list goes.
+  const keep = ([, f]) => folderIds.has(f);
   if (Object.entries(a).every(keep)) return;
   saveLists((x) => ({ ...x, assign: Object.fromEntries(Object.entries(x.assign).filter(keep)) }));
 }
