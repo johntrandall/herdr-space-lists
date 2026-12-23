@@ -335,7 +335,14 @@ export class AgentList {
       .reduce((top, next) => urgency(next) > urgency(top) ? next : top, null);
     const now = Date.now();
     this.track(list, now);
-    const top = list.filter(a => rail || a.pinned || !nested.has(a.address)).map(a => ({ agent: a, state: status(a) }));
+    // A window scope (shared `herdr.scope`, from the herdr-scope mod) keeps only its spaces' agents,
+    // and the active space's.
+    const scope = shared("herdr.scope");
+    const scoped = scope && Array.isArray(scope.spaces) ? new Set(scope.spaces) : null;
+    const activeSpace = scoped ? spaces().find(s => s.active)?.id : null;
+    const top = list.filter(a => rail || a.pinned || !nested.has(a.address))
+      .filter(a => !scoped || scoped.has(a.space) || a.space === activeSpace)
+      .map(a => ({ agent: a, state: status(a) }));
     const levels = [...LEVELS[outerGroup()], ...LEVELS[innerGroup()]];
     // No space level anywhere: rows name their space themselves (as the stock Priority view).
     const byPriority = !levels.includes("space") && !levels.includes("lists");

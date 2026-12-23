@@ -147,6 +147,14 @@ export function tone(t, status) {
   return t[status] ?? t.unknown;
 }
 
+// The window's scope: the set of space ids the herdr-scope mod publishes as the shared
+// key `herdr.scope` ({ label, spaces: [ids] }), or null to show every space. Shape as
+// proposed for Herdr in herdrdev/herdr-app#1666; this mod knows nothing of the rules.
+function scopeIds() {
+  const v = shared("herdr.scope");
+  return v && Array.isArray(v.spaces) ? new Set(v.spaces) : null;
+}
+
 export default class SpaceGroups extends View {
   init(_props, cx) {
     const role = props()?.role;
@@ -559,8 +567,11 @@ class Spaces {
   }
 
   // Pinned first, then each folder, then the spaces in no folder (Herdr's own list).
+  // With a window scope (shared `herdr.scope`, published by the herdr-scope mod), only
+  // the spaces in it are drawn, the active one always, and lists left empty by it go.
   grouped(t, collapsed) {
-    const all = this.ordered();
+    const scope = scopeIds();
+    const all = this.ordered().filter((r) => !scope || scope.has(r.w.id) || r.w.active);
     const byId = new Map(all.map((r) => [r.w.id, r]));
     const pinIds = pins().filter((id) => byId.has(id));
     const pinned = new Set(pinIds);
@@ -600,12 +611,14 @@ class Spaces {
       const kids = childrenOf(f.id).map((k) => ({ k, rows: rowsOf(k.id) }));
       const every = [...own, ...kids.flatMap((c) => c.rows)];
       if (hid.has(f.id) && !every.some((r) => r.w.active)) continue;
+      if (scope && !every.length) continue;
       head(f.id, f.name, "folder", every, 0);
       const open = !shut.has(f.id);
       body(f.id, own, open, 14);
       for (const { k, rows } of kids) {
         if (!open) { body(k.id, rows, false, 28); continue; }
         if (hid.has(k.id) && !rows.some((r) => r.w.active)) continue;
+        if (scope && !rows.length) continue;
         head(k.id, k.name, "folder", rows, 1);
         body(k.id, rows, !shut.has(k.id), 28);
       }
