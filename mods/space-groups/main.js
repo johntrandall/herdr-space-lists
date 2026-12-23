@@ -24,8 +24,8 @@
 
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, ScrollHandle } from "gpui-base";
-import { spaces, machines, panes, run, openOverlay, exec, hc, theme, shared, setShared, watchFolder, window, layout, props, checking, notify } from "herdr";
-import { pins, folders, topFolders, childrenOf, assignments, folded, hidden, hideUnlisted, toggleFolded, togglePin, assign, isPinned, prune, moveToSection, loadLists, watchLists, placeFolder } from "./store.js";
+import { spaces, machines, panes, run, openOverlay, exec, hc, theme, shared, setShared, watchFolder, window, layout, props, checking, notify, nextCommand } from "herdr";
+import { pins, folders, topFolders, childrenOf, assignments, folded, hidden, showHidden, hideUnlisted, toggleFolded, togglePin, assign, isPinned, prune, moveToSection, loadLists, watchLists, placeFolder } from "./store.js";
 import { Menu, Prompt } from "./menu.js";
 import { checkForUpdate, installVersion, openLink, skipVersion, stopChecking } from "./update.js";
 import { liveDrag, moveTab } from "./tabdrop.js";
@@ -160,6 +160,10 @@ export default class SpaceGroups extends View {
     const role = props()?.role;
     this.impl = role === "menu" ? new Menu() : role === "prompt" ? new Prompt() : new Spaces();
     this.impl.init(cx);
+    // Commands from outside the window (`herdr-app do space-groups.<command>`, or a key bound to
+    // "space-groups:<command>"): show-hidden brings back this window's hidden lists, as the
+    // empty-space menu's "Show hidden lists" does.
+    if (!role && !checking()) cx.spawn(async () => { for (;;) { if ((await nextCommand()) === "show-hidden") showHidden(); } });
   }
 
   render(cx) {
