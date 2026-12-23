@@ -3,7 +3,15 @@
   "title": "Sidebar sheet (agents by list)",
   "cloned_from": {
     "name": "sheet-side",
-    "herdr_app": "0.1.20",
-    "installed_json_hashes": { "agents.js": "e7ab650aab117305", "main.js": "40445c42b0aca970", "menus.js": "4bfcfb749a5ebf8c", "mod.json": "433fbf9dfa3e359a", "sidebar.js": "b919a71e3a9eccdf", "spaces.js": "6eed92c42fc13e47" }
+    "herdr_app": "0.1.21",
+    "installed_json_hashes": {
+      "agents.js": "e7ab650aab117305",
+      "main.js": "2876e2045f1ada6a",
+      "menus.js": "4bfcfb749a5ebf8c",
+      "mod.json": "433fbf9dfa3e359a",
+      "sidebar.js": "b919a71e3a9eccdf",
+      "spaces.js": "6eed92c42fc13e47"
+    },
+    "reviewed": "2026-12-23: main.js update dot ported (Notify only mode); nothing else changed"
   }
 }
